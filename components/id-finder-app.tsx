@@ -83,8 +83,8 @@ const LOOKUP_CHUNK_GAP_MS = 350;
 const DETAIL_RECOVERY_DELAYS = [2_000, 5_000];
 /** O endpoint de estatísticas atende até 20 IDs; pedimos 8 por vez. */
 const STATS_CHUNK_SIZE = 8;
-/** O endpoint de bios também aceita até 20 IDs por chamada. */
-const BIO_CHUNK_SIZE = 20;
+/** Tenta só um punhado de bios por busca: o Roblox não expõe mais em massa. */
+const BIO_CHUNK_SIZE = 8;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -440,8 +440,7 @@ export function IdFinderApp() {
         if (pending.length === 0) break;
 
         const wait = Math.max(0, Number(data.retryAfterMs) || 0);
-        if (wait <= 0) break;
-        await sleep(Math.min(wait + 300, 65_000));
+        await sleep(wait > 0 ? Math.min(wait + 300, 65_000) : 3_000);
       }
 
       if (token === searchSeq.current) setRecoveringIds([]);

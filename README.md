@@ -7,7 +7,7 @@ rápido e com uma interface em português no estilo iOS (vidro escuro discreto, 
 
 - Aceita **até 50 nomes ou IDs** por busca (separados por espaço, vírgula, `;`, `|` ou linha).
 - Consulta a API oficial do Roblox no servidor (sem CORS e sem expor chaves).
-- Mostra avatar, nome de exibição, selo de verificado, data de criação completa com idade da conta, bio e números públicos (amigos, seguidores, seguindo e grupos) quando a API do Roblox responde. Os números carregam em segundo plano, sem atrasar a busca.
+- Mostra avatar, nome de exibição, selo de verificado, data de criação completa com idade da conta, bio e números públicos (amigos, seguidores, seguindo e grupos) quando a API do Roblox responde. Datas, bio e números carregam em segundo plano, sem atrasar a busca.
 - Copia IDs individuais ou a lista inteira, exporta CSV, JSON ou lista e guarda histórico/favoritos no navegador (histórico sem buscas repetidas).
 - **Copiar tudo para o Discord**: gera uma mensagem em markdown com nome, ID, data, selo e o link direto da busca — com a quantidade no aviso de cópia.
 - Ordena os resultados por nome, ID, data de criação ou encontrados/não encontrados.
@@ -20,7 +20,7 @@ rápido e com uma interface em português no estilo iOS (vidro escuro discreto, 
 | --------- | ------------------------------------------- |
 | Front-end | Next.js 16 (App Router) + React 19           |
 | Estilo    | iOS, vidro escuro discreto + blur, só modo escuro, SF do sistema |
-| API       | `lib/roblox.ts` (fetch + cache em memória)   |
+| API       | `lib/roblox.ts` (fetch + cache de 10 min em memória e na Cache API) |
 | Deploy    | Cloudflare Pages **ou** Cloudflare Workers   |
 
 ---
@@ -125,7 +125,9 @@ variável de ambiente é obrigatória.
 | `GET`  | `/api/lookup?terms=Roblox,Builderman`          | Busca por query string          |
 | `POST` | `/api/lookup` com `{ "terms": ["Roblox"] }`   | Busca em lote                   |
 | `POST` | `/api/lookup` com `{ "query": "Roblox 156" }` | Atalho para um texto livre      |
+| `GET`  | `/api/details?ids=156,1`                      | Datas de criação (30 GETs/min, resto em 60s) |
 | `GET`  | `/api/stats?ids=156,1`                        | Amigos/seguidores/grupos (até 20) |
+| `GET`  | `/api/bio?ids=156,1`                          | Bios (quando o Roblox expõe; hoje só autenticado) |
 
 Resposta:
 
@@ -152,7 +154,10 @@ Resposta:
 }
 ```
 
-`status` pode ser `found`, `not_found` ou `error` (com `error` explicando o motivo).
+`status` pode ser `found`, `not_found` ou `error`. Em `error`, `code` diferencia
+`rate_limited` (429), `network` (sem conexão) e `upstream` (instabilidade). 429 e
+rede nunca viram `not_found`; o cliente só mostra o erro depois do backoff de
+2s, 5s e 10s.
 Os números sociais são carregados depois, em segundo plano, por `GET /api/stats?ids=156,1`:
 
 ```json
@@ -178,11 +183,20 @@ divulgação (WhatsApp, Discord, X, Stories) ficam em
 ## Limites
 
 - 50 termos por busca (a interface avisa e lista os nomes excedentes).
-- A busca é dividida em blocos de 20 termos para respeitar o limite de subrequests do Cloudflare e não perder datas de criação.
+- A interface envia blocos de 5 termos, com pausa entre eles e progresso
+  (“Buscando 12/50…”). O servidor resolve cada bloco em lote (`POST /v1/usernames/users`
+  e `POST /v1/users`), sem disparar 50 GETs.
+- A data de criação não vem no lote; o `GET /v1/users/{id}` tem limite de 30/min.
+  `/api/details` reserva 30 por janela e devolve `remaining` + `retryAfterMs`; o
+  restante chega em uma segunda passada e atualiza o card.
 - Os números sociais vêm de `/api/stats?ids=…`, em blocos de 8, sem atrasar a busca principal.
-- 60 requisições por minuto por IP (best-effort, em memória).
-- Cache de 10 minutos para consultas repetidas.
-- A API do Roblox é pública e não exige autenticação.
+- 120 requisições por minuto por IP (best-effort, em memória).
+- Cache de 10 minutos para consultas repetidas, em memória e na Cache API do
+  Cloudflare. Repetir a mesma busca não chama o Roblox de novo.
+- A API do Roblox é pública e não exige autenticação. Bios de outras contas
+  deixaram de ser públicas em 08/2026 (o `GET /v1/users/{id}` devolve vazio e o
+  `profile-platform-api` só entrega `About` autenticado); o campo é escondido
+  quando não há descrição.
 
 ## Estrutura
 
@@ -192,8 +206,12 @@ components/             UI (busca, cards, avatares, toasts)
 lib/roblox.ts           integração com a API do Roblox
 lib/share.ts            mensagem markdown de "Copiar tudo" (Discord)
 lib/lookup-api.ts       handler HTTP compartilhado (Next + Pages Function)
+lib/details-api.ts      handler das datas de criação (cota de 30/min)
 lib/stats-api.ts        handler dos números públicos da conta
+lib/bio-api.ts          handler das bios (quando disponíveis)
 functions/api/lookup.ts Cloudflare Pages Function da busca
+functions/api/details.ts Cloudflare Pages Function das datas
 functions/api/stats.ts  Cloudflare Pages Function das estatísticas
+functions/api/bio.ts    Cloudflare Pages Function das bios
 wrangler.worker.jsonc   deploy alternativo como Worker (OpenNext)
 ```

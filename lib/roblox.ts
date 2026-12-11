@@ -687,10 +687,12 @@ export async function lookupDetails(ids: number[]): Promise<{
 
     try {
       const detail = await fetchUserDetail(id, 0);
+      resolved.add(id);
       if (detail.created) {
         details[id] = { created: detail.created };
-        resolved.add(id);
         await cacheWrite(`detail/${id}`, { created: detail.created });
+      } else {
+        await cacheWrite(`detail/${id}`, { created: null });
       }
     } catch (error) {
       if (error instanceof UpstreamError && error.status === 404) {
