@@ -13,6 +13,8 @@ const THUMBS_API = "https://thumbnails.roblox.com";
 const FRIENDS_API = "https://friends.roblox.com";
 const GROUPS_API = "https://groups.roblox.com";
 const PROFILE_API = "https://apis.roblox.com/profile-platform-api/v1/profiles/get";
+/** Fallback público quando o limite de 30 GETs/min do host oficial é atingido. */
+const USERS_PROXY = "https://users.roproxy.com";
 
 const USER_AGENT =
   "roblox-id-finder/2.0 (+https://github.com/ssj4bgohan/roblox-id-finder)";
@@ -312,11 +314,26 @@ async function fetchUserDetail(
   id: number,
   retries = 1,
 ): Promise<RobloxUserDetail> {
-  return fetchJson<RobloxUserDetail>(
-    `${USERS_API}/v1/users/${id}`,
-    undefined,
-    retries,
-  );
+  try {
+    return await fetchJson<RobloxUserDetail>(
+      `${USERS_API}/v1/users/${id}`,
+      undefined,
+      retries,
+    );
+  } catch (error) {
+    const canFallback =
+      error instanceof UpstreamError &&
+      (error.status === 429 || error.network);
+
+    if (!canFallback) throw error;
+
+    // O roproxy usa outra saída de rede e devolve o mesmo `created`.
+    return fetchJson<RobloxUserDetail>(
+      `${USERS_PROXY}/v1/users/${id}`,
+      undefined,
+      0,
+    );
+  }
 }
 
 /**
