@@ -121,6 +121,41 @@ O projeto é um Next.js padrão — basta importar o repositório na Vercel (fra
 vercel --prod
 ```
 
+## ☁️ Deploy na Cloudflare (Workers + OpenNext)
+
+> **Atenção:** não use a tela de *Build configurations* do **Cloudflare Pages** para este projeto. O adapter `@cloudflare/next-on-pages` suporta apenas Next.js `<= 15.5.2`, e este app usa **Next.js 16.5.1** com uma rota dinâmica (`/api/lookup`). O caminho suportado pela Cloudflare para Next.js moderno é **Workers + OpenNext**.
+
+O repositório já vem configurado:
+
+- `open-next.config.ts` — configuração do OpenNext
+- `wrangler.jsonc` — Worker `roblox-id-finder`, assets e `nodejs_compat`
+- `public/_headers` — cache imutável para `/_next/static/*`
+- Scripts: `cf:build`, `cf:preview`, `cf:deploy`
+
+### Pelo dashboard (Workers Builds)
+
+1. Cloudflare Dashboard → **Workers & Pages** → **Create** → **Worker** → **Connect to Git** (ou "Import a repository").
+2. Selecione o repositório `ssj4bgohan/roblox-id-finder` e a branch `main`.
+3. **Build command:** `npm run cf:build`
+4. **Deploy command:** `npx wrangler deploy`
+5. Em *Variables and Secrets*, adicione `NODE_VERSION=22` se o build reclamar da versão do Node.
+6. Salve. A URL será algo como `https://roblox-id-finder.SEUSUBDOMINIO.workers.dev`.
+
+### Pela CLI
+
+```bash
+npx wrangler login
+npm run cf:deploy
+```
+
+Para testar o bundlelocalmente antes de publicar:
+
+```bash
+npm run cf:preview   # build + wrangler dev
+```
+
+> O cache de 10 min e o rate limit vivem na memória de cada isolate do Worker. Para escala, troque por KV/Durable Objects. A Vercel continua sendo uma opção de deploy; a Cloudflare é uma alternativa.
+
 ## ⚠️ Aviso
 
 Projeto independente, **não afiliado à Roblox Corporation**. Nomes, avatares e demais dados pertencem aos seus respectivos donos. A busca usa apenas endpoints públicos e não pede login, senha ou cookie de terceiros.
