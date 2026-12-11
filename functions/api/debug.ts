@@ -1,15 +1,10 @@
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
-function snippets(text: string, needles: string[]): Record<string, string[]> {
-  const out: Record<string, string[]> = {};
-  for (const needle of needles) {
-    const found: string[] = [];
-    let index = text.toLowerCase().indexOf(needle.toLowerCase());
-    while (index >= 0 && found.length < 3) {
-      found.push(text.slice(Math.max(0, index - 160), index + 260));
-      index = text.toLowerCase().indexOf(needle.toLowerCase(), index + needle.length);
-    }
-    out[needle] = found;
+function matches(text: string, regex: RegExp): string[] {
+  const out: string[] = [];
+  for (const match of text.matchAll(regex)) {
+    out.push(match[1] ?? match[0]);
+    if (out.length >= 5) break;
   }
   return out;
 }
@@ -29,16 +24,14 @@ export const onRequest = async (context: { request: Request }): Promise<Response
     out.html = {
       status: response.status,
       length: text.length,
-      snippets: snippets(text, [
-        '"description"',
-        '"created"',
-        '"joinDate"',
-        'memberSince',
-        'joinDate',
-        'accountCreated',
-        'description',
-        '<meta name="description"',
-      ]),
+      descriptionJson: matches(text, /"description"\s*:\s*"([^"]{0,600})"/g),
+      createdJson: matches(text, /"created"\s*:\s*"([^"]+)"/g),
+      joinDateJson: matches(text, /"joinDate"\s*:\s*"([^"]+)"/g),
+      memberSinceJson: matches(text, /"memberSince"\s*:\s*"([^"]+)"/g),
+      accountCreatedJson: matches(text, /"accountCreated"\s*:\s*"([^"]+)"/g),
+      metaDescription: matches(text, /<meta[^>]+(?:name|property)="(?:description|og:description)"[^>]*>/gi),
+      joinedText: matches(text, /joined[^<]{0,120}/gi),
+      bioClass: matches(text, /profile-about[^<]{0,300}/gi),
     };
   } catch (error) {
     out.htmlError = String(error);
@@ -61,8 +54,15 @@ export const onRequest = async (context: { request: Request }): Promise<Response
         includeComponentOrdering: true,
       }),
     });
-    out.profilePlatformHeaders = Object.fromEntries(response.headers.entries());
-    out.profilePlatformBody = await response.text();
+    const data = (await response.json()) as Record<string, unknown>;
+    const components = (data.components ?? {}) as Record<string, unknown>;
+    out.profilePlatform = {
+      status: response.status,
+      componentKeys: Object.keys(components),
+      about: components.About ?? null,
+      statistics: components.Statistics ?? null,
+      ordering: data.componentOrdering ?? null,
+    };
   } catch (error) {
     out.profilePlatformError = String(error);
   }
