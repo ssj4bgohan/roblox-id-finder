@@ -91,7 +91,7 @@ jobs:
             await page.waitForTimeout(500);
             out.urlAfterSearch = page.url();
             assert(
-              out.urlAfterSearch.includes("user="),
+              /[?&]users?=/.test(out.urlAfterSearch),
               "URL sem parâmetro de usuário: " + out.urlAfterSearch,
             );
             await page.screenshot({ path: "shots/desktop-results.png" });
@@ -191,6 +191,7 @@ jobs:
             await browser.close();
           })();
           EOF
+          set -o pipefail
           NODE_PATH="$PWD/node_modules" node check.cjs 2>&1 | tee shots/log.txt
 
       - name: Publish shots
