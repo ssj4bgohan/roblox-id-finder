@@ -481,7 +481,7 @@ async function lookupLive(terms: string[]): Promise<LookupResult[]> {
   // 3. Cache de perfis completos (10 min) — evita nova chamada na repetição.
   await mapLimit([...candidates], 8, async (id) => {
     const cached = await cacheRead<RobloxUser>(`user/${id}`);
-    if (cached && typeof cached.id === "number" && cached.created) {
+    if (cached && typeof cached.id === "number") {
       users.set(id, { ...cached, stats: null });
     }
   });
@@ -491,7 +491,9 @@ async function lookupLive(terms: string[]): Promise<LookupResult[]> {
     if (user.created) return;
     const cached = await cacheRead<{ created: string | null }>(`detail/${user.id}`);
     if (cached?.created) {
-      users.set(user.id, { ...user, created: cached.created });
+      const updated = { ...user, created: cached.created };
+      users.set(user.id, updated);
+      await cacheWrite(`user/${user.id}`, updated);
     }
   });
 
@@ -512,9 +514,10 @@ async function lookupLive(terms: string[]): Promise<LookupResult[]> {
 
   await enrichThumbs(users);
 
-  // Data e bio são cacheadas por 10 min; perfis sem data não entram no cache
-  // para que a próxima tentativa ainda possa recuperá-las.
-  await mapLimit([...users.values()].filter((user) => user.created), 10, (user) =>
+  // O perfil básico fica 10 min no cache mesmo sem `created`; a data é
+  // completada pelo cache de detalhes. Assim a busca repetida não refaz o
+  // POST em lote nem o GET de avatar.
+  await mapLimit([...users.values()], 10, (user) =>
     cacheWrite(`user/${user.id}`, user),
   );
 
