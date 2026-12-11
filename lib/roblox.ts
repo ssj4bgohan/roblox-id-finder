@@ -18,7 +18,7 @@ const USER_AGENT =
   "roblox-id-finder/2.0 (+https://github.com/ssj4bgohan/roblox-id-finder)";
 const CACHE_TTL = 10 * 60 * 1000;
 const MAX_TERMS = 50;
-const REQUEST_TIMEOUT = 8_000;
+const REQUEST_TIMEOUT = 6_000;
 const REQUEST_EXPECTED = 3;
 /** 2s, 5s e 10s — o mesmo backoff vale para as chamadas de detalhes. */
 const RETRY_DELAYS = [2_000, 5_000, 10_000];

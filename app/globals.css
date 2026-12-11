@@ -798,6 +798,11 @@ kbd {
     0 10px 24px rgba(0, 0, 0, 0.32);
 }
 
+.btn-secondary:disabled {
+  cursor: wait;
+  opacity: 0.62;
+}
+
 .btn-secondary.is-compact {
   height: 30px;
   padding: 0 11px;

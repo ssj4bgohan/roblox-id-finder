@@ -116,7 +116,7 @@ async function handlePost(request: Request): Promise<Response> {
     );
   }
 
-  if (Array.isArray(rawTerms) && rawTerms.length > 100) {
+  if (Array.isArray(rawTerms) && rawTerms.length > 50) {
     return json({ error: "Limite de 50 termos por busca." }, 400);
   }
 
