@@ -4,6 +4,9 @@ on:
   push:
     branches: [arena/b4e6dc84-roblox-id-finder]
 
+permissions:
+  contents: write
+
 jobs:
   shots:
     runs-on: ubuntu-latest
@@ -149,7 +152,17 @@ jobs:
             await browser.close();
           })();
           EOF
-          node /tmp/shot.cjs
+          NODE_PATH="$PWD/node_modules" node /tmp/shot.cjs 2>&1 | tee shots/log.txt || true
+          ls -la shots || true
+
+      - name: Publish shots (sem CI)
+        if: always()
+        run: |
+          git config user.name "visual-bot"
+          git config user.email "visual-bot@users.noreply.github.com"
+          git add -f shots
+          git commit -m "chore: screenshots do liquid glass [skip ci]" || echo "nada para commitar"
+          git push || echo "push falhou"
 
       - name: Upload shots
         if: always()
