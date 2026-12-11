@@ -197,6 +197,9 @@ divulgação (WhatsApp, Discord, X, Stories) ficam em
   deixaram de ser públicas em 08/2026 (o `GET /v1/users/{id}` devolve vazio e o
   `profile-platform-api` só entrega `About` autenticado); o campo é escondido
   quando não há descrição.
+- Quando o limite do host oficial de usuários é atingido, as datas tentam o
+  espelho público `users.roproxy.com`; é o mesmo dado público (`created`), sem
+  cookie e sem conta.
 
 ## Estrutura
 

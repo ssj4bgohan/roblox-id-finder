@@ -53,7 +53,6 @@ import type {
   LookupErrorCode,
   LookupResponse,
   LookupResult,
-  RobloxUser,
   RobloxUserStats,
 } from "@/lib/types";
 
