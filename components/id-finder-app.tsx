@@ -79,8 +79,8 @@ const SHARE_TITLE = "Idora — Roblox ID Finder";
  */
 const LOOKUP_CHUNK_SIZE = 5;
 const LOOKUP_CHUNK_GAP_MS = 350;
-/** Recuperação da data em segundo plano: 2s e 5s depois do primeiro resultado. */
-const DETAIL_RECOVERY_DELAYS = [2_000, 5_000];
+/** Datas: grupos pequenos, porque cada invocação pode sair por um IP diferente. */
+const DETAILS_CHUNK_SIZE = 5;
 /** O endpoint de estatísticas atende até 20 IDs; pedimos 8 por vez. */
 const STATS_CHUNK_SIZE = 8;
 /** Tenta só um punhado de bios por busca: o Roblox não expõe mais em massa. */
@@ -413,35 +413,48 @@ export function IdFinderApp() {
       for (let round = 0; round < 5 && pending.length > 0; round += 1) {
         if (token !== searchSeq.current) return;
 
-        let data: DetailsPayload | null = null;
+        const remaining: number[] = [];
+        let retryAfterMs = 0;
 
-        try {
-          const response = await fetch(`/api/details?ids=${pending.join(",")}`);
-          if (response.ok) data = (await response.json()) as DetailsPayload;
-        } catch {
-          // Tenta de novo depois de uma pausa curta.
+        for (let index = 0; index < pending.length; index += DETAILS_CHUNK_SIZE) {
+          if (token !== searchSeq.current) return;
+
+          const chunk = pending.slice(index, index + DETAILS_CHUNK_SIZE);
+          let data: DetailsPayload | null = null;
+
+          try {
+            const response = await fetch(`/api/details?ids=${chunk.join(",")}`);
+            if (response.ok) data = (await response.json()) as DetailsPayload;
+          } catch {
+            // A próxima passada tenta de novo.
+          }
+
+          if (token !== searchSeq.current) return;
+
+          if (!data) {
+            remaining.push(...chunk);
+            continue;
+          }
+
+          if (data.details) applyDetails(data.details);
+          retryAfterMs = Math.max(retryAfterMs, Number(data.retryAfterMs) || 0);
+
+          const notDone = Array.isArray(data.remaining)
+            ? data.remaining.filter((id) => chunk.includes(id))
+            : [];
+          remaining.push(...notDone);
+
+          if (index + DETAILS_CHUNK_SIZE < pending.length) await sleep(200);
         }
 
-        if (token !== searchSeq.current) return;
-
-        if (!data) {
-          await sleep(5_000);
-          continue;
-        }
-
-        if (data.details) applyDetails(data.details);
-
-        const remaining = Array.isArray(data.remaining)
-          ? data.remaining.filter((id) => pending.includes(id))
-          : [];
-
-        pending = remaining;
+        pending = [...new Set(remaining)];
         setRecoveringIds(pending);
-
         if (pending.length === 0) break;
 
-        const wait = Math.max(0, Number(data.retryAfterMs) || 0);
-        await sleep(wait > 0 ? Math.min(wait + 300, 65_000) : 3_000);
+        // Se uma passada foi barrada por 429, espera a janela; se foi erro
+        // transitório, tenta de novo em 3s.
+        const wait = retryAfterMs > 0 ? Math.min(retryAfterMs + 300, 65_000) : 3_000;
+        await sleep(wait);
       }
 
       if (token === searchSeq.current) setRecoveringIds([]);
