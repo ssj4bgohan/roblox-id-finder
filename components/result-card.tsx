@@ -11,7 +11,7 @@ import {
   StarIcon,
 } from "@/components/icons";
 import { UserAvatar } from "@/components/user-avatar";
-import { formatMonthYear } from "@/lib/format";
+import { formatAccountAge, formatCount, formatFullDate } from "@/lib/format";
 import type { LookupResult } from "@/lib/types";
 
 interface ResultCardProps {
@@ -68,8 +68,41 @@ export const ResultCard = memo(function ResultCard({
               <CopyIcon size={12} />
             </button>
             <span className="meta-sep" aria-hidden="true" />
-            <span className="meta-text">conta desde {formatMonthYear(user.created)}</span>
+            <span className="meta-text">
+              {formatFullDate(user.created)}
+              {user.created ? (
+                <span className="meta-age"> • {formatAccountAge(user.created)}</span>
+              ) : null}
+            </span>
           </div>
+
+          {user.stats ? (
+            <div className="identity-stats" aria-label="Números públicos da conta">
+              {typeof user.stats.friends === "number" ? (
+                <span>
+                  <strong>{formatCount(user.stats.friends)}</strong>{" "}
+                  {user.stats.friends === 1 ? "amigo" : "amigos"}
+                </span>
+              ) : null}
+              {typeof user.stats.followers === "number" ? (
+                <span>
+                  <strong>{formatCount(user.stats.followers)}</strong>{" "}
+                  {user.stats.followers === 1 ? "seguidor" : "seguidores"}
+                </span>
+              ) : null}
+              {typeof user.stats.following === "number" ? (
+                <span>
+                  <strong>{formatCount(user.stats.following)}</strong> seguindo
+                </span>
+              ) : null}
+              {typeof user.stats.groups === "number" ? (
+                <span>
+                  <strong>{formatCount(user.stats.groups)}</strong>{" "}
+                  {user.stats.groups === 1 ? "grupo" : "grupos"}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
 
           {user.description ? (
             <p className="card-bio" title={user.description}>

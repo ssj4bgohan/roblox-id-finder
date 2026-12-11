@@ -3,12 +3,14 @@
 **No ar:** https://roblox-id-finder.pages.dev
 
 Encontre o **ID numérico** de qualquer usuário do Roblox a partir do nome — em lote,
-rápido e com uma interface em português no estilo iOS (Liquid Glass, modo escuro).
+rápido e com uma interface em português no estilo iOS (vidro escuro discreto, modo escuro).
 
 - Aceita **até 50 nomes ou IDs** por busca (separados por espaço, vírgula, `;`, `|` ou linha).
 - Consulta a API oficial do Roblox no servidor (sem CORS e sem expor chaves).
-- Mostra avatar, nome de exibição, selo de verificado, data de criação e link do perfil.
-- Copia IDs individuais ou a lista inteira, exporta CSV, JSON ou lista e guarda histórico/favoritos no navegador.
+- Mostra avatar, nome de exibição, selo de verificado, data de criação completa com idade da conta, bio e números públicos (amigos, seguidores, seguindo e grupos) quando a API do Roblox responde.
+- Copia IDs individuais ou a lista inteira, exporta CSV, JSON ou lista e guarda histórico/favoritos no navegador (histórico sem buscas repetidas).
+- **Copiar tudo para o Discord**: gera uma mensagem em markdown com nome, ID, data, selo e o link direto da busca — com a quantidade no aviso de cópia.
+- Ordena os resultados por nome, ID, data de criação ou encontrados/não encontrados.
 - **Links compartilháveis**: toda busca atualiza a URL (`?user=nome` ou `?users=nome1,nome2`) e o link abre já com a busca feita.
 - **Página 404 própria**, em português, com busca rápida e atalho de volta; `robots.txt` e `sitemap.xml` incluídos.
 
@@ -17,7 +19,7 @@ rápido e com uma interface em português no estilo iOS (Liquid Glass, modo escu
 | Camada    | Tecnologia                                  |
 | --------- | ------------------------------------------- |
 | Front-end | Next.js 16 (App Router) + React 19           |
-| Estilo    | iOS 26 Liquid Glass (vidro escuro + blur), só modo escuro, SF do sistema |
+| Estilo    | iOS, vidro escuro discreto + blur, só modo escuro, SF do sistema |
 | API       | `lib/roblox.ts` (fetch + cache em memória)   |
 | Deploy    | Cloudflare Pages **ou** Cloudflare Workers   |
 
@@ -140,8 +142,15 @@ Resposta:
         "displayName": "Builderman",
         "verified": true,
         "created": "2006-02-27T...",
+        "description": "The official Roblox account.",
         "avatar": "https://...",
-        "profileUrl": "https://www.roblox.com/users/156/profile"
+        "profileUrl": "https://www.roblox.com/users/156/profile",
+        "stats": {
+          "friends": 42,
+          "followers": 1000,
+          "following": 7,
+          "groups": 3
+        }
       }
     }
   ]
@@ -163,7 +172,8 @@ divulgação (WhatsApp, Discord, X, Stories) ficam em
 
 ## Limites
 
-- 50 termos por busca.
+- 50 termos por busca (a interface avisa e lista os nomes excedentes).
+- A busca é dividida em blocos de 20 termos para respeitar o limite de subrequests do Cloudflare e não perder datas de criação.
 - 60 requisições por minuto por IP (best-effort, em memória).
 - Cache de 10 minutos para consultas repetidas.
 - A API do Roblox é pública e não exige autenticação.
@@ -174,6 +184,7 @@ divulgação (WhatsApp, Discord, X, Stories) ficam em
 app/                    páginas e estilos (App Router)
 components/             UI (busca, cards, avatares, toasts)
 lib/roblox.ts           integração com a API do Roblox
+lib/share.ts            mensagem markdown de "Copiar tudo" (Discord)
 lib/lookup-api.ts       handler HTTP compartilhado (Next + Pages Function)
 functions/api/lookup.ts Cloudflare Pages Function
 wrangler.worker.jsonc   deploy alternativo como Worker (OpenNext)
