@@ -127,7 +127,7 @@ variável de ambiente é obrigatória.
 | `POST` | `/api/lookup` com `{ "query": "Roblox 156" }` | Atalho para um texto livre      |
 | `GET`  | `/api/details?ids=156,1`                      | Datas de criação (30 GETs/min, resto em 60s) |
 | `GET`  | `/api/stats?ids=156,1`                        | Amigos/seguidores/grupos (até 20) |
-| `GET`  | `/api/bio?ids=156,1`                          | Bios (quando o Roblox expõe; hoje só autenticado) |
+| `GET`  | `/api/bio?ids=156,1`                          | Bios (até 4; quando o Roblox expõe) |
 
 Resposta:
 

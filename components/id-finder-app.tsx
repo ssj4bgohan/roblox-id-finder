@@ -770,8 +770,10 @@ export function IdFinderApp() {
       retryingRef.current = true;
 
       const current = results.find((item) => item.query === term && item.status === "error");
+      // O rate limit do Roblox é por janela de um minuto: repetir em 3s
+      // costuma receber outro 429. Dez segundos dá chance de a janela virar.
       const delay =
-        current?.code === "rate_limited" ? 3_000 : current?.code === "network" ? 1_000 : 0;
+        current?.code === "rate_limited" ? 10_000 : current?.code === "network" ? 1_000 : 0;
 
       setRetryingTerm(term);
       try {
