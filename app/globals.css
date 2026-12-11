@@ -245,8 +245,8 @@ img {
   overflow: hidden;
   border-radius: 22px;
   border-color: rgba(255, 255, 255, 0.12);
-  --glass-tint: rgba(10, 13, 20, 0.62);
-  --glass-blur: 18px;
+  --glass-tint: rgba(10, 13, 20, 0.74);
+  --glass-blur: 20px;
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -807,6 +807,7 @@ kbd {
 
 .workspace {
   margin-top: 24px;
+  scroll-margin-top: 84px;
 }
 
 .workspace-top {
@@ -857,16 +858,16 @@ kbd {
 }
 
 .tab.is-active {
-  background-color: rgba(255, 255, 255, 0.16);
+  background-color: rgba(255, 255, 255, 0.12);
   background-image: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.22),
-    rgba(255, 255, 255, 0.08)
+    rgba(255, 255, 255, 0.16),
+    rgba(255, 255, 255, 0.05)
   );
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.1),
-    0 6px 16px rgba(0, 0, 0, 0.28);
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 6px 16px rgba(0, 0, 0, 0.24);
   color: var(--text);
   font-weight: 600;
 }
@@ -2137,6 +2138,20 @@ kbd {
 
   .search-hint {
     justify-content: center;
+  }
+
+  .result-card .btn-secondary {
+    width: 34px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .result-card .btn-secondary span {
+    display: none;
+  }
+
+  .workspace {
+    scroll-margin-top: 76px;
   }
 
   /* Barra de abas flutuante */

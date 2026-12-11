@@ -170,7 +170,36 @@ jobs:
             await m.fill("#terms", "Roblox\nBuilderman\nFl4ckk0\nnightmare\nninguem_aqui");
             await m.getByRole("button", { name: "Buscar IDs" }).click();
             await m.waitForSelector(".result-card");
-            await m.waitForTimeout(600);
+            await m.waitForTimeout(1600);
+            out.mobileLayout = await m.evaluate(() => {
+              const r = (sel) => {
+                const el = document.querySelector(sel);
+                if (!el) return null;
+                const b = el.getBoundingClientRect();
+                const cs = getComputedStyle(el);
+                return {
+                  top: Math.round(b.top),
+                  bottom: Math.round(b.bottom),
+                  height: Math.round(b.height),
+                  position: cs.position,
+                  zIndex: cs.zIndex,
+                  display: cs.display,
+                  overflow: cs.overflow,
+                };
+              };
+              return {
+                scrollY: Math.round(window.scrollY),
+                docScroll: document.documentElement.scrollTop,
+                appScroll: document.querySelector(".app-shell").scrollTop,
+                appOverflow: getComputedStyle(document.querySelector(".app-shell")).overflow,
+                header: r(".site-header"),
+                headerTop: getComputedStyle(document.querySelector(".site-header")).top,
+                tabs: r(".tab-list"),
+                panel: r(".workspace-panel"),
+                at: document.elementsFromPoint(195, 820).slice(0, 3).map((el) => el.className),
+              };
+            });
+            console.log("mobileLayout", JSON.stringify(out.mobileLayout));
             await m.screenshot({ path: "shots/mobile-results.png" });
 
             await m.getByRole("button", { name: "Copiar ID 1" }).first().click();

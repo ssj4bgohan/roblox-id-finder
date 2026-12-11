@@ -143,6 +143,7 @@ export const ResultCard = memo(function ResultCard({
             type="button"
             className="btn-secondary"
             onClick={() => onRetry(result.query)}
+            aria-label="Tentar de novo"
           >
             <RefreshIcon size={14} />
             <span>Tentar de novo</span>
@@ -175,6 +176,7 @@ export const ResultCard = memo(function ResultCard({
           type="button"
           className="btn-secondary"
           onClick={() => onRetry(result.query)}
+          aria-label="Tentar de novo"
         >
           <RefreshIcon size={14} />
           <span>Tentar de novo</span>
