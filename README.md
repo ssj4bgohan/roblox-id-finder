@@ -15,7 +15,7 @@ rápido e com uma interface em português no estilo iOS (Liquid Glass, modo escu
 | Camada    | Tecnologia                                  |
 | --------- | ------------------------------------------- |
 | Front-end | Next.js 16 (App Router) + React 19           |
-| Estilo    | iOS 26 / Liquid Glass, só modo escuro, fonte SF do sistema |
+| Estilo    | iOS 26 Liquid Glass (blur + refração SVG), só modo escuro, SF do sistema |
 | API       | `lib/roblox.ts` (fetch + cache em memória)   |
 | Deploy    | Cloudflare Pages **ou** Cloudflare Workers   |
 
