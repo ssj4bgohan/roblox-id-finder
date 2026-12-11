@@ -5,7 +5,7 @@ import { lookupBios } from "./roblox";
  * uma chamada ao profile-platform-api e a busca principal não pode esperar.
  */
 
-const MAX_IDS = 20;
+const MAX_IDS = 4;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

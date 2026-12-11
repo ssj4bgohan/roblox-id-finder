@@ -21,7 +21,7 @@ const USER_AGENT =
 const CACHE_TTL = 10 * 60 * 1000;
 const MAX_TERMS = 50;
 const REQUEST_TIMEOUT = 6_000;
-const REQUEST_EXPECTED = 3;
+const REQUEST_EXPECTED = 2;
 /** 2s, 5s e 10s — o mesmo backoff vale para as chamadas de detalhes. */
 const RETRY_DELAYS = [2_000, 5_000, 10_000];
 /** O endpoint de estatísticas atende no máximo 20 contas por chamada. */
@@ -312,7 +312,7 @@ function takeDetailBudget(count: number): number {
 
 async function fetchUserDetail(
   id: number,
-  retries = 1,
+  retries = 0,
 ): Promise<RobloxUserDetail> {
   try {
     return await fetchJson<RobloxUserDetail>(
@@ -622,7 +622,7 @@ async function fetchAbout(
 export async function lookupBios(ids: number[]): Promise<Record<number, string>> {
   const unique = [...new Set(ids)]
     .filter((id) => Number.isInteger(id) && id > 0)
-    .slice(0, STATS_MAX_IDS);
+    .slice(0, 4);
   const bios: Record<number, string> = {};
 
   await mapLimit(unique, 2, async (id) => {
@@ -700,11 +700,17 @@ export async function lookupDetails(ids: number[]): Promise<{
   let retryAfterMs = notGranted.length > 0 ? Math.max(0, detailResetAt - Date.now()) : 0;
 
   // Uma por vez, com 250ms de intervalo: o Roblox também limita rajadas.
-  // 30 GETs levam ~8s, bem abaixo do limite de 30s da Function.
+  // 30 GETs normais levam ~8s; o prazo evita estourar a Function se a rede
+  // travar e cada GET gastar os 6s de timeout.
+  const startedAt = Date.now();
+  const deadline = startedAt + 18_000;
   let fetched = 0;
   for (const id of batch) {
     if (rateLimited) break;
-    if (fetched > 0) await sleep(250);
+    if (fetched > 0) {
+      if (Date.now() >= deadline) break;
+      await sleep(250);
+    }
     fetched += 1;
 
     try {
