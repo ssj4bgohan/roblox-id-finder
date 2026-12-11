@@ -1,18 +1,12 @@
-const agents = {
-  google: "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
-  facebook: "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
-  bing: "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)",
-  discord: "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
-  chrome: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
-};
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
-function matches(text: string, regex: RegExp): string[] {
-  const out: string[] = [];
-  for (const match of text.matchAll(regex)) {
-    out.push((match[1] ?? match[0]).slice(0, 700));
-    if (out.length >= 4) break;
-  }
-  return out;
+function cookieFrom(response: Response): string {
+  const raw = response.headers.get("set-cookie") ?? "";
+  return raw
+    .split(/,(?=\s*[^;=]+=)/)
+    .map((part) => part.split(";")[0].trim())
+    .filter(Boolean)
+    .join("; ");
 }
 
 export const onRequest = async (context: { request: Request }): Promise<Response> => {
@@ -20,33 +14,74 @@ export const onRequest = async (context: { request: Request }): Promise<Response
   const id = Number(url.searchParams.get("ids")?.split(",")[0] ?? "156");
   const out: Record<string, unknown> = { id };
 
-  const variants = [
-    ["profile", `https://www.roblox.com/users/${id}/profile`],
-    ["profileQuery", `https://www.roblox.com/users/profile?username=builderman`],
-    ["profileWebview", `https://www.roblox.com/users/${id}/profile?webview=1`],
-  ] as const;
+  // Cookie completo da página de perfil.
+  let cookie = "";
+  try {
+    const profilePage = await fetch(`https://www.roblox.com/users/${id}/profile`, {
+      headers: { "user-agent": UA, accept: "text/html" },
+      redirect: "follow",
+    });
+    cookie = cookieFrom(profilePage);
+    out.profileCookieNames = cookie.split("; ").map((part) => part.split("=")[0]);
+  } catch (error) {
+    out.profileCookieError = String(error);
+  }
 
-  for (const [agentName, agent] of Object.entries(agents)) {
-    for (const [variant, target] of variants) {
-      try {
-        const response = await fetch(target, {
-          headers: { "user-agent": agent, accept: "text/html,application/xhtml+xml" },
-          redirect: "follow",
-        });
-        const text = await response.text();
-        out[`${agentName}_${variant}`] = {
-          status: response.status,
-          length: text.length,
-          meta: matches(text, /<meta[^>]+(?:name|property)="(?:description|og:description|og:title)"[^>]*>/gi),
-          descriptionJson: matches(text, /"description"\s*:\s*"([^"]{0,700})"/g),
-          createdJson: matches(text, /"created(?:At)?"\s*:\s*"([^"]+)"/g),
-          joinDateJson: matches(text, /"(?:joinDate|joinedDate|memberSince)"\s*:\s*"([^"]+)"/g),
-          aboutJson: matches(text, /"About"\s*:\s*(\{[^}]{0,700}\})/g),
-        };
-      } catch (error) {
-        out[`${agentName}_${variant}`] = { error: String(error) };
-      }
+  const components = [
+    { component: "UserProfileHeader" },
+    { component: "About" },
+    { component: "Statistics" },
+    { component: "Communities" },
+    { component: "CurrentlyWearing" },
+    { component: "RobloxBadges" },
+    { component: "PlayerBadges" },
+    { component: "Friends" },
+  ];
+
+  for (const [label, extraHeaders] of [
+    ["withCookie", cookie ? { cookie, origin: "https://www.roblox.com", referer: `https://www.roblox.com/users/${id}/profile` } : {}],
+    ["noCookie", {}],
+  ] as const) {
+    try {
+      const response = await fetch("https://apis.roblox.com/profile-platform-api/v1/profiles/get", {
+        method: "POST",
+        headers: { "content-type": "application/json", "user-agent": UA, ...extraHeaders },
+        body: JSON.stringify({
+          profileId: String(id),
+          profileType: "User",
+          components,
+          includeComponentOrdering: true,
+        }),
+      });
+      const data = (await response.json()) as Record<string, unknown>;
+      const comps = (data.components ?? {}) as Record<string, unknown>;
+      out[label] = {
+        status: response.status,
+        keys: Object.keys(comps),
+        about: comps.About ?? null,
+        statistics: comps.Statistics ?? null,
+      };
+    } catch (error) {
+      out[label] = { error: String(error) };
     }
+  }
+
+  try {
+    const response = await fetch(`https://apis.roblox.com/cloud/v2/users/${id}`, {
+      headers: { "user-agent": UA, accept: "application/json" },
+    });
+    out.cloud = { status: response.status, body: (await response.text()).slice(0, 1200) };
+  } catch (error) {
+    out.cloud = { error: String(error) };
+  }
+
+  try {
+    const response = await fetch(`https://users.roblox.com/v1/description?userId=${id}`, {
+      headers: { "user-agent": UA, accept: "application/json", ...(cookie ? { cookie } : {}) },
+    });
+    out.description = { status: response.status, body: (await response.text()).slice(0, 600) };
+  } catch (error) {
+    out.description = { error: String(error) };
   }
 
   return new Response(JSON.stringify(out), {

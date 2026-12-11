@@ -88,6 +88,12 @@ const BIO_CHUNK_SIZE = 20;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+interface DetailsPayload {
+  details?: Record<string, { created?: string | null }>;
+  remaining?: number[];
+  retryAfterMs?: number;
+}
+
 class LookupRequestError extends Error {
   code: LookupErrorCode;
 
@@ -370,66 +376,77 @@ export function IdFinderApp() {
     [applyStats],
   );
 
-  /**
-   * O lote pode devolver uma conta sem a data se a API oscilou. Em vez de
-   * deixar "data não informada" para sempre, tentamos de novo em segundo
-   * plano e atualizamos o card quando a data chega.
-   */
-  const reloadMissingDetails = useCallback(
-    async (ids: number[], token: number) => {
-      const unique = [...new Set(ids)];
-      if (unique.length === 0) return;
+  const applyDetails = useCallback(
+    (details: Record<string, { created?: string | null }>) => {
+      setResults((prev) =>
+        prev.map((item) => {
+          if (!item.user) return item;
+          const fresh = details[String(item.user.id)];
+          if (!fresh?.created) return item;
+          return { ...item, user: { ...item.user, created: fresh.created } };
+        }),
+      );
 
-      setRecoveringIds((prev) => [...new Set([...prev, ...unique])]);
-      const pending = new Set(unique);
-
-      try {
-        for (const delay of DETAIL_RECOVERY_DELAYS) {
-          if (pending.size === 0 || token !== searchSeq.current) break;
-          await sleep(delay);
-          if (token !== searchSeq.current) break;
-
-          try {
-            const data = await requestLookup([...pending].map(String));
-            const recovered = new Map<number, RobloxUser>();
-
-            for (const item of data.results) {
-              if (item.status === "found" && item.user?.created) {
-                recovered.set(item.user.id, item.user);
-              }
-            }
-            if (recovered.size === 0) continue;
-
-            setResults((prev) =>
-              prev.map((item) => {
-                if (!item.user) return item;
-                const fresh = recovered.get(item.user.id);
-                if (!fresh) return item;
-                return {
-                  ...item,
-                  user: {
-                    ...item.user,
-                    ...fresh,
-                    description: fresh.description ?? item.user.description,
-                    stats: item.user.stats,
-                    avatar: item.user.avatar ?? fresh.avatar,
-                  },
-                };
-              }),
-            );
-
-            for (const id of recovered.keys()) pending.delete(id);
-          } catch {
-            // A próxima passada (5s) tenta de novo.
-          }
-        }
-      } finally {
-        if (token === searchSeq.current) {
-          setRecoveringIds((prev) => prev.filter((id) => !unique.includes(id)));
-        }
-      }
+      setFavorites((prev) =>
+        prev.map((favorite) => {
+          const fresh = details[String(favorite.id)];
+          return fresh?.created ? { ...favorite, created: fresh.created } : favorite;
+        }),
+      );
     },
     [],
+  );
+
+  /**
+   * O lote não devolve `created` e o GET individual aceita 30 IDs/min. O
+   * servidor reserva 30 por janela; os restantes chegam numa segunda passada,
+   * atualizando o card sem deixar "data não informada" como resposta final.
+   */
+  const loadDates = useCallback(
+    async (ids: number[], token: number) => {
+      let pending = [...new Set(ids)];
+      if (pending.length === 0) return;
+
+      setRecoveringIds(pending);
+
+      for (let round = 0; round < 5 && pending.length > 0; round += 1) {
+        if (token !== searchSeq.current) return;
+
+        let data: DetailsPayload | null = null;
+
+        try {
+          const response = await fetch(`/api/details?ids=${pending.join(",")}`);
+          if (response.ok) data = (await response.json()) as DetailsPayload;
+        } catch {
+          // Tenta de novo depois de uma pausa curta.
+        }
+
+        if (token !== searchSeq.current) return;
+
+        if (!data) {
+          await sleep(5_000);
+          continue;
+        }
+
+        if (data.details) applyDetails(data.details);
+
+        const remaining = Array.isArray(data.remaining)
+          ? data.remaining.filter((id) => pending.includes(id))
+          : [];
+
+        pending = remaining;
+        setRecoveringIds(pending);
+
+        if (pending.length === 0) break;
+
+        const wait = Math.max(0, Number(data.retryAfterMs) || 0);
+        if (wait <= 0) break;
+        await sleep(Math.min(wait + 300, 65_000));
+      }
+
+      if (token === searchSeq.current) setRecoveringIds([]);
+    },
+    [applyDetails],
   );
 
   const applyBios = useCallback((bios: Record<string, string>) => {
@@ -632,7 +649,7 @@ export function IdFinderApp() {
             .filter((item) => item.status === "found" && item.user && !item.user.created)
             .map((item) => item.user!.id);
           if (missingDates.length > 0) {
-            void reloadMissingDetails(missingDates, token);
+            void loadDates(missingDates, token);
           }
         }
 
@@ -675,7 +692,7 @@ export function IdFinderApp() {
         setProgress(null);
       }
     },
-    [input, loadBios, loadStats, pushToast, reloadMissingDetails],
+    [input, loadBios, loadDates, loadStats, pushToast],
   );
 
   useEffect(() => {
@@ -712,6 +729,7 @@ export function IdFinderApp() {
 
         if (fresh.status === "found" && fresh.user) {
           void loadStats([fresh.user.id], statsSeq.current);
+          if (!fresh.user.created) void loadDates([fresh.user.id], token);
           pushToast(`${fresh.user.name} encontrado!`, "success");
         } else if (fresh.status === "error") {
           pushToast(fresh.error ?? LOOKUP_ERROR_MESSAGES.upstream, "error");
@@ -727,7 +745,7 @@ export function IdFinderApp() {
         );
       }
     },
-    [loadStats, pushToast],
+    [loadDates, loadStats, pushToast],
   );
 
   /**

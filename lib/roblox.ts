@@ -25,6 +25,9 @@ const RETRY_DELAYS = [2_000, 5_000, 10_000];
 /** O endpoint de estatísticas atende no máximo 20 contas por chamada. */
 const STATS_MAX_IDS = 20;
 const BATCH_LIMIT = 200;
+/** O GET individual aceita 30 IDs por minuto por IP; o detalhe respeita isso. */
+const DETAIL_LIMIT = 30;
+const DETAIL_WINDOW = 60_000;
 
 class UpstreamError extends Error {
   status: number;
@@ -289,6 +292,22 @@ async function mapLimit<T, R>(
   return results;
 }
 
+let detailBudget = DETAIL_LIMIT;
+let detailResetAt = 0;
+
+/** Reserva até `count` consultas de data dentro da janela de 60s. */
+function takeDetailBudget(count: number): number {
+  const now = Date.now();
+  if (now >= detailResetAt) {
+    detailBudget = DETAIL_LIMIT;
+    detailResetAt = now + DETAIL_WINDOW;
+  }
+
+  const granted = Math.min(count, Math.max(0, detailBudget));
+  detailBudget -= granted;
+  return granted;
+}
+
 async function fetchUserDetail(
   id: number,
   retries = 1,
@@ -467,6 +486,15 @@ async function lookupLive(terms: string[]): Promise<LookupResult[]> {
     }
   });
 
+  // Datas já recuperadas em uma passada anterior (cache de 10 min).
+  await mapLimit([...users.values()], 8, async (user) => {
+    if (user.created) return;
+    const cached = await cacheRead<{ created: string | null }>(`detail/${user.id}`);
+    if (cached?.created) {
+      users.set(user.id, { ...user, created: cached.created });
+    }
+  });
+
   const needDetails = [...candidates].filter((id) => !users.has(id));
 
   if (needDetails.length > 0) {
@@ -617,6 +645,78 @@ async function fetchGroupCount(id: number): Promise<number | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Datas de criação em segundo plano. O lote de usuários não devolve `created`
+ * e o GET individual tem limite de 30/min: reservamos até 30 por janela e
+ * devolvemos `remaining` + `retryAfterMs` para o cliente continuar depois.
+ */
+export async function lookupDetails(ids: number[]): Promise<{
+  details: Record<number, { created: string }>;
+  remaining: number[];
+  retryAfterMs: number;
+}> {
+  const unique = [...new Set(ids)]
+    .filter((id) => Number.isInteger(id) && id > 0)
+    .slice(0, 50);
+
+  const details: Record<number, { created: string }> = {};
+  const resolved = new Set<number>();
+
+  // 1. Cache de detalhes (10 min) — repetição não gasta a cota.
+  await mapLimit(unique, 8, async (id) => {
+    const cached = await cacheRead<{ created: string | null }>(`detail/${id}`);
+    if (!cached) return;
+    resolved.add(id);
+    if (cached.created) details[id] = { created: cached.created };
+  });
+
+  const missing = unique.filter((id) => !resolved.has(id));
+  const granted = takeDetailBudget(missing.length);
+  const batch = missing.slice(0, granted);
+  const notGranted = missing.slice(granted);
+  let rateLimited = false;
+  let retryAfterMs = notGranted.length > 0 ? Math.max(0, detailResetAt - Date.now()) : 0;
+
+  await mapLimit(batch, 5, async (id) => {
+    if (rateLimited) return;
+
+    try {
+      const detail = await fetchUserDetail(id, 0);
+      if (detail.created) {
+        details[id] = { created: detail.created };
+        resolved.add(id);
+        await cacheWrite(`detail/${id}`, { created: detail.created });
+      }
+    } catch (error) {
+      if (error instanceof UpstreamError && error.status === 404) {
+        resolved.add(id);
+        await cacheWrite(`detail/${id}`, { created: null });
+        return;
+      }
+
+      if (error instanceof UpstreamError && error.status === 429) {
+        rateLimited = true;
+        detailBudget = 0;
+        detailResetAt = Date.now() + DETAIL_WINDOW;
+        retryAfterMs = DETAIL_WINDOW;
+        return;
+      }
+
+      // Erro transitório: fica em `remaining` para a próxima passada.
+    }
+  });
+
+  const remaining = unique.filter(
+    (id) => !resolved.has(id) && !details[id],
+  );
+
+  return {
+    details,
+    remaining,
+    retryAfterMs: remaining.length > 0 ? retryAfterMs : 0,
+  };
 }
 
 /**
