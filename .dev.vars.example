@@ -1,0 +1,5 @@
+# Ambiente usado pelo `wrangler dev` / preview local
+NEXTJS_ENV=development
+
+# Descomente para permitir contas fictícias de demonstração no preview
+# ALLOW_DEMO_FALLBACK=1

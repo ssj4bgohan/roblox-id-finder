@@ -316,7 +316,7 @@ export async function lookupTerms(rawTerms: unknown[]): Promise<LookupResponse> 
   } catch (error) {
     if (error instanceof UpstreamError && error.network) {
       const demoAllowed =
-        process.env.NODE_ENV !== "production" ||
+        process.env.NODE_ENV === "development" ||
         process.env.ALLOW_DEMO_FALLBACK === "1";
 
       if (demoAllowed) {
