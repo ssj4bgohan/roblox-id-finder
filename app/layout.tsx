@@ -67,46 +67,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="pt-BR" data-theme="dark" suppressHydrationWarning>
-      <body>
-        {children}
-
-        {/* Filtros de refração do Liquid Glass (decorativos) */}
-        <svg
-          className="liquid-defs"
-          width="0"
-          height="0"
-          aria-hidden="true"
-          focusable="false"
-        >
-          <defs>
-            <filter
-              id="liquid-refraction"
-              x="-20%"
-              y="-20%"
-              width="140%"
-              height="140%"
-              colorInterpolationFilters="sRGB"
-            >
-              <feTurbulence
-                type="fractalNoise"
-                baseFrequency="0.006 0.011"
-                numOctaves="2"
-                seed="9"
-                result="noise"
-              />
-              <feGaussianBlur in="noise" stdDeviation="1.1" result="soft" />
-              <feDisplacementMap
-                in="SourceGraphic"
-                in2="soft"
-                scale="24"
-                xChannelSelector="R"
-                yChannelSelector="G"
-              />
-            </filter>
-
-          </defs>
-        </svg>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

@@ -55,6 +55,23 @@ type TabId = "results" | "favorites" | "history";
 
 const SHARE_TEXT =
   "Idora — descubra o ID de qualquer conta do Roblox na hora. Grátis e sem login.";
+const SHARE_TITLE = "Idora — Roblox ID Finder";
+
+/** Mantém a URL compartilhável: ?user=nome ou ?users=nome1,nome2 */
+function syncSearchUrl(terms: string[]) {
+  if (typeof window === "undefined") return;
+
+  const url = new URL(window.location.href);
+  url.searchParams.delete("user");
+  url.searchParams.delete("users");
+
+  if (terms.length === 1) url.searchParams.set("user", terms[0]);
+  else if (terms.length > 1) url.searchParams.set("users", terms.join(","));
+
+  const next = `${url.pathname}${url.search}${url.hash}`;
+  const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (next !== current) window.history.replaceState(window.history.state, "", next);
+}
 
 const KEYS = {
   favorites: "ridf:favorites:v2",
@@ -104,6 +121,7 @@ export function IdFinderApp() {
 
   const toastSeq = useRef(0);
   const loadingRef = useRef(false);
+  const autoRanRef = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const resultsRef = useRef<HTMLElement>(null);
   const exportRef = useRef<HTMLDivElement>(null);
@@ -188,6 +206,8 @@ export function IdFinderApp() {
 
       if (source !== input) setInput(source);
 
+      syncSearchUrl(parsed);
+
       loadingRef.current = true;
       setLoading(true);
       setTab("results");
@@ -258,6 +278,20 @@ export function IdFinderApp() {
     [input, pushToast],
   );
 
+  useEffect(() => {
+    if (!hydrated || autoRanRef.current) return;
+    autoRanRef.current = true;
+
+    const params = new URLSearchParams(window.location.search);
+    const single = params.get("user");
+    const multi = params.get("users");
+    const raw = single ?? (multi ? multi.split(",").join(", ") : "");
+
+    if (!raw.trim()) return;
+    setInput(raw);
+    void runSearch(raw);
+  }, [hydrated, runSearch]);
+
   const retryTerm = useCallback(
     async (term: string) => {
       try {
@@ -296,28 +330,40 @@ export function IdFinderApp() {
   );
 
   const shareApp = useCallback(async () => {
-    const url = window.location.origin;
-    const data = {
-      title: "Idora — Roblox ID Finder",
-      text: SHARE_TEXT,
-      url,
-    };
+    const found = results
+      .filter((item) => item.status === "found" && item.user)
+      .map((item) => item.user!);
 
-    if (typeof navigator.share === "function") {
+    let text = SHARE_TEXT;
+    if (found.length === 1) {
+      text = `${found[0].name} — ID ${found[0].id} no Idora`;
+    } else if (found.length > 1) {
+      const sample = found
+        .slice(0, 3)
+        .map((user) => `${user.name} (${user.id})`)
+        .join(", ");
+      text = `${found.length} IDs do Roblox no Idora: ${sample}${found.length > 3 ? "…" : ""}`;
+    }
+
+    const url = window.location.href;
+    const mobile =
+      window.matchMedia("(max-width: 760px)").matches || navigator.maxTouchPoints > 0;
+
+    if (mobile && typeof navigator.share === "function") {
       try {
-        await navigator.share(data);
+        await navigator.share({ title: SHARE_TITLE, text, url });
         return;
       } catch (error) {
         if ((error as DOMException)?.name === "AbortError") return;
       }
     }
 
-    const copied = await copyToClipboard(`${SHARE_TEXT}\n${url}`);
+    const copied = await copyToClipboard(`${text}\n${url}`);
     pushToast(
-      copied ? "Convite copiado — só colar! 🪪" : "Não foi possível compartilhar agora.",
+      copied ? "Link copiado — só colar! 🔗" : "Não foi possível compartilhar agora.",
       copied ? "success" : "error",
     );
-  }, [pushToast]);
+  }, [pushToast, results]);
 
   const handleCopy = useCallback(
     async (text: string, label = "Copiado!") => {
@@ -349,6 +395,7 @@ export function IdFinderApp() {
   );
 
   const clearSearch = useCallback(() => {
+    syncSearchUrl([]);
     setResults([]);
     setMeta(null);
     setFilter("");
@@ -510,6 +557,8 @@ export function IdFinderApp() {
   /* ---------------------------------------------------------------- */
   return (
     <div className="app-shell">
+      <div className="top-scrim" aria-hidden="true" />
+
       <div className="aurora" aria-hidden="true">
         <span className="aurora-blob aurora-a" />
         <span className="aurora-blob aurora-b" />
