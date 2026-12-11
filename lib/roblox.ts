@@ -27,8 +27,11 @@ const RETRY_DELAYS = [2_000, 5_000, 10_000];
 /** O endpoint de estatísticas atende no máximo 20 contas por chamada. */
 const STATS_MAX_IDS = 20;
 const BATCH_LIMIT = 200;
-/** O GET individual aceita 30 IDs por minuto por IP; o detalhe respeita isso. */
-const DETAIL_LIMIT = 30;
+/**
+ * O GET individual aceita ~30 IDs/min por IP, mas o IP compartilhado do
+ * Worker costuma entregar ~20 antes do 429. Reservamos 20 por janela.
+ */
+const DETAIL_LIMIT = 20;
 const DETAIL_WINDOW = 60_000;
 
 class UpstreamError extends Error {
