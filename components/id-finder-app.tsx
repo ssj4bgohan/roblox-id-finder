@@ -83,8 +83,8 @@ const LOOKUP_CHUNK_GAP_MS = 350;
 const DETAILS_CHUNK_SIZE = 5;
 /** O endpoint de estatísticas atende até 20 IDs; pedimos 8 por vez. */
 const STATS_CHUNK_SIZE = 8;
-/** Tenta só um punhado de bios por busca: o Roblox não expõe mais em massa. */
-const BIO_CHUNK_SIZE = 8;
+/** Tenta só duas bios por busca: o Roblox não expõe mais em massa. */
+const BIO_CHUNK_SIZE = 2;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
