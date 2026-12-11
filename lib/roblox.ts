@@ -225,46 +225,47 @@ async function lookupLive(terms: string[]): Promise<LookupResult[]> {
     }
   });
 
-  // Enriquecimento: data de criação, bio e avatar (falhas aqui são opcionais).
-  for (const group of chunk([...users.keys()], 100)) {
-    const ids = group.join(",");
+  // Enriquecimento: data de criação (individual) e avatar (em lote).
+  const ids = [...users.keys()];
 
-    const [details, thumbs] = await Promise.all([
-      fetchJson<
-        Array<{
+  await mapLimit(
+    ids.filter((id) => !users.get(id)?.created),
+    7,
+    async (id) => {
+      try {
+        const detail = await fetchJson<{
           id: number;
           name: string;
           displayName?: string;
           created?: string;
           description?: string;
-        }>
-      >(`${USERS_API}/v1/users?userIds=${ids}`).catch(() => []),
-      fetchJson<{
-        data?: Array<{ targetId: number; state: string; imageUrl: string }>;
-      }>(
-        `${THUMBS_API}/v1/users/avatar-headshot?userIds=${ids}&size=150x150&format=Png&isCircular=false`,
-      ).catch(() => ({ data: [] })),
-    ]);
+        }>(`${USERS_API}/v1/users/${id}`);
 
-    const thumbsById = new Map<number, string>();
-    for (const thumb of thumbs.data ?? []) {
-      if (thumb.state === "Completed" && thumb.imageUrl) {
-        thumbsById.set(thumb.targetId, thumb.imageUrl);
+        const current = users.get(id);
+        users.set(id, {
+          ...(current ?? toUser(detail)),
+          ...toUser(detail),
+          avatar: current?.avatar ?? null,
+        });
+      } catch {
+        // A data de criação é um extra: a conta continua válida sem ela.
       }
-    }
+    },
+  );
 
-    for (const detail of details) {
-      const current = users.get(detail.id);
-      users.set(detail.id, {
-        ...(current ?? toUser(detail)),
-        ...toUser(detail),
-        avatar: thumbsById.get(detail.id) ?? current?.avatar ?? null,
-      });
-    }
+  for (const group of chunk(ids, 100)) {
+    const thumbs = await fetchJson<{
+      data?: Array<{ targetId: number; state: string; imageUrl: string }>;
+    }>(
+      `${THUMBS_API}/v1/users/avatar-headshot?userIds=${group.join(",")}&size=150x150&format=Png&isCircular=false`,
+    ).catch(() => ({ data: [] }));
 
-    for (const [id, avatar] of thumbsById) {
-      const current = users.get(id);
-      if (current && !current.avatar) users.set(id, { ...current, avatar });
+    for (const thumb of thumbs.data ?? []) {
+      if (thumb.state !== "Completed" || !thumb.imageUrl) continue;
+      const current = users.get(thumb.targetId);
+      if (current && !current.avatar) {
+        users.set(thumb.targetId, { ...current, avatar: thumb.imageUrl });
+      }
     }
   }
 
