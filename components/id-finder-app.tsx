@@ -1014,6 +1014,7 @@ export function IdFinderApp() {
           }}
         >
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="how-title">
+            <span className="sheet-grabber" aria-hidden="true" />
             <div className="modal-head">
               <div>
                 <span className="eyebrow is-small">Guia rápido</span>
