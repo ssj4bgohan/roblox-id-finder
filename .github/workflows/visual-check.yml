@@ -17,7 +17,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm install --no-save playwright@1.55.0
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install chromium
       - name: Start dev server
         run: |
           ALLOW_DEMO_FALLBACK=1 npm run dev > /tmp/dev.log 2>&1 &
