@@ -1,14 +1,15 @@
-node:internal/process/promises:391
-    triggerUncaughtException(err, true /* fromPromise */);
-    ^
-
-AssertionError [ERR_ASSERTION]: URL sem parâmetro de usuário: http://127.0.0.1:8080/?users=Roblox%2CBuilderman%2CFl4ckk0%2Cnightmare%2Cninguem_aqui
-    at /home/runner/work/roblox-id-finder/roblox-id-finder/check.cjs:53:3 {
-  generatedMessage: false,
-  code: 'ERR_ASSERTION',
-  actual: false,
-  expected: true,
-  operator: '=='
+{
+  "errors": [],
+  "urlAfterSearch": "http://127.0.0.1:8080/?users=Roblox%2CBuilderman%2CFl4ckk0%2Cnightmare%2Cninguem_aqui",
+  "favorites": 1,
+  "history": 1,
+  "clipboard": "1",
+  "downloads": [
+    "roblox-ids-20261211.csv",
+    "roblox-ids-20261211.json",
+    "roblox-ids-20261211.txt"
+  ],
+  "share": "4 IDs do Roblox no Idora: Roblox (1), Builderman (156), Fl4ckk0 (24104321)…\nhttp://127.0.0.1:8080/?users=Roblox%2CBuilderman%2CFl4ckk0%2Cnightmare%2Cninguem_aqui",
+  "notFoundTitle": "Essa página não existe",
+  "autoSearch": "Builderman"
 }
-
-Node.js v20.20.2
