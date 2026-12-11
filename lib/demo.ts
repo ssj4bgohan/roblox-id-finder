@@ -1,4 +1,9 @@
-import type { LookupResponse, LookupResult, RobloxUser } from "./types";
+import type {
+  LookupResponse,
+  LookupResult,
+  RobloxUser,
+  RobloxUserStats,
+} from "./types";
 
 interface DemoSeed {
   id: number;
@@ -7,6 +12,7 @@ interface DemoSeed {
   created: string;
   description: string;
   verified?: boolean;
+  stats?: RobloxUserStats;
 }
 
 /**
@@ -121,6 +127,12 @@ function syntheticUser(query: string): RobloxUser {
       "Perfil fictício gerado para o modo demonstração — no deploy, este é o usuário real do Roblox.",
     avatar: null,
     profileUrl: `https://www.roblox.com/users/${id}/profile`,
+    stats: {
+      friends: 4 + (hash % 180),
+      followers: 10 + ((hash >>> 6) % 4_000),
+      following: 2 + ((hash >>> 12) % 120),
+      groups: (hash >>> 18) % 24,
+    },
   };
 }
 
@@ -145,6 +157,7 @@ export function demoLookup(terms: string[]): LookupResponse {
           description: hit.description,
           avatar: null,
           profileUrl: `https://www.roblox.com/users/${hit.id}/profile`,
+          stats: hit.stats ?? syntheticUser(hit.name).stats,
         }
       : NOT_FOUND_HINTS.some((hint) => needle.includes(hint))
         ? null

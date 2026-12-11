@@ -1,5 +1,13 @@
 export type LookupStatus = "found" | "not_found" | "error";
 
+/** Números públicos da conta. `null` = a API não respondeu para aquele campo. */
+export interface RobloxUserStats {
+  friends?: number | null;
+  followers?: number | null;
+  following?: number | null;
+  groups?: number | null;
+}
+
 export interface RobloxUser {
   id: number;
   name: string;
@@ -9,6 +17,7 @@ export interface RobloxUser {
   description: string | null;
   avatar: string | null;
   profileUrl: string;
+  stats?: RobloxUserStats | null;
 }
 
 export interface LookupResult {

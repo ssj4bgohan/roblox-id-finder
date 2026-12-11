@@ -1,7 +1,26 @@
 export const MAX_TERMS = 50;
 
-/** Divide a entrada em termos únicos, aceitando vírgula, espaço, quebra de linha ou "|". */
-export function parseTerms(input: string): string[] {
+const MONTHS = [
+  "janeiro",
+  "fevereiro",
+  "março",
+  "abril",
+  "maio",
+  "junho",
+  "julho",
+  "agosto",
+  "setembro",
+  "outubro",
+  "novembro",
+  "dezembro",
+];
+
+/**
+ * Divide a entrada em termos únicos, aceitando vírgula, espaço, quebra de
+ * linha ou "|". Não aplica o limite de 50 — é usado pela interface para
+ * avisar quantos nomes ficaram de fora.
+ */
+export function splitTerms(input: string): string[] {
   const seen = new Set<string>();
   const terms: string[] = [];
 
@@ -12,26 +31,77 @@ export function parseTerms(input: string): string[] {
     if (seen.has(key)) continue;
     seen.add(key);
     terms.push(term);
-    if (terms.length >= MAX_TERMS) break;
   }
 
   return terms;
+}
+
+/** Termos que realmente vão para a busca (no máximo `MAX_TERMS`). */
+export function parseTerms(input: string): string[] {
+  return splitTerms(input).slice(0, MAX_TERMS);
 }
 
 export function formatCount(value: number): string {
   return new Intl.NumberFormat("pt-BR").format(value);
 }
 
-export function formatMonthYear(iso: string | null): string {
-  if (!iso) return "data desconhecida";
+function safeDate(iso: string | null): Date | null {
+  if (!iso) return null;
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "data desconhecida";
-  return new Intl.DateTimeFormat("pt-BR", {
-    month: "short",
-    year: "numeric",
-  })
-    .format(date)
-    .replace(".", "");
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** "15 de março de 2006" */
+export function formatFullDate(iso: string | null): string {
+  const date = safeDate(iso);
+  if (!date) return "data não informada";
+  return `${date.getUTCDate()} de ${MONTHS[date.getUTCMonth()]} de ${date.getUTCFullYear()}`;
+}
+
+/** "15/03/2006" */
+export function formatShortDate(iso: string | null): string {
+  const date = safeDate(iso);
+  if (!date) return "data não informada";
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${pad(date.getUTCDate())}/${pad(date.getUTCMonth() + 1)}/${date.getUTCFullYear()}`;
+}
+
+/** "20 anos", "8 meses" ou "3 dias". */
+export function formatAccountAge(iso: string | null): string {
+  const created = safeDate(iso);
+  if (!created) return "";
+
+  const now = new Date();
+  const beforeAnniversary =
+    now.getUTCMonth() < created.getUTCMonth() ||
+    (now.getUTCMonth() === created.getUTCMonth() &&
+      now.getUTCDate() < created.getUTCDate());
+
+  let years = now.getUTCFullYear() - created.getUTCFullYear();
+  if (beforeAnniversary) years -= 1;
+
+  if (years >= 1) return `${years} ${years === 1 ? "ano" : "anos"}`;
+
+  let months =
+    (now.getUTCFullYear() - created.getUTCFullYear()) * 12 +
+    (now.getUTCMonth() - created.getUTCMonth());
+  if (now.getUTCDate() < created.getUTCDate()) months -= 1;
+  months = Math.max(0, months);
+
+  if (months >= 1) return `${months} ${months === 1 ? "mês" : "meses"}`;
+
+  const days = Math.floor(
+    (Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) -
+      Date.UTC(
+        created.getUTCFullYear(),
+        created.getUTCMonth(),
+        created.getUTCDate(),
+      )) /
+      86_400_000,
+  );
+
+  if (days <= 0) return "hoje";
+  return `${days} ${days === 1 ? "dia" : "dias"}`;
 }
 
 export function formatRelative(timestamp: number): string {

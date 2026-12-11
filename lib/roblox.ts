@@ -1,14 +1,24 @@
 import { demoLookup } from "./demo";
-import type { LookupResponse, LookupResult, RobloxUser } from "./types";
+import type {
+  LookupResponse,
+  LookupResult,
+  RobloxUser,
+  RobloxUserStats,
+} from "./types";
 
 const USERS_API = "https://users.roblox.com";
 const THUMBS_API = "https://thumbnails.roblox.com";
+const FRIENDS_API = "https://friends.roblox.com";
+const GROUPS_API = "https://groups.roblox.com";
 
 const USER_AGENT =
   "roblox-id-finder/2.0 (+https://github.com/ssj4bgohan/roblox-id-finder)";
 const CACHE_TTL = 10 * 60 * 1000;
 const MAX_TERMS = 50;
 const REQUEST_TIMEOUT = 8_000;
+const REQUEST_RETRIES = 3;
+/** O endpoint de estatísticas atende no máximo 20 contas por chamada. */
+const STATS_MAX_IDS = 20;
 
 class UpstreamError extends Error {
   status: number;
@@ -36,8 +46,10 @@ async function request(
   url: string,
   init?: RequestInit,
   attempt = 0,
+  retries = REQUEST_RETRIES,
 ): Promise<Response> {
-  let response: Response;
+  let response: Response | null = null;
+  let networkError: Error | null = null;
 
   try {
     response = await fetch(url, {
@@ -50,22 +62,42 @@ async function request(
       },
     });
   } catch (error) {
+    networkError = error as Error;
+  }
+
+  const retryableStatus =
+    response !== null &&
+    (response.status === 429 || response.status === 408 || response.status >= 500);
+
+  if ((networkError !== null || retryableStatus) && attempt < retries) {
+    // 429 costuma vir com Retry-After; respeitamos o servidor para não piorar
+    // o rate limit (é o que fazia a data sumir em lotes grandes).
+    const retryAfter = Number(response?.headers.get("retry-after"));
+    const wait =
+      Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(retryAfter * 1000, 4_000)
+        : Math.min(500 * 2 ** attempt, 4_000) + Math.random() * 150;
+
+    await sleep(wait);
+    return request(url, init, attempt + 1, retries);
+  }
+
+  if (networkError !== null) {
     throw new UpstreamError(
-      `Não foi possível falar com a API do Roblox (${(error as Error).message})`,
+      `Não foi possível falar com a API do Roblox (${networkError.message})`,
       0,
       true,
     );
   }
 
-  if ((response.status === 429 || response.status >= 500) && attempt < 2) {
-    await sleep(450 * (attempt + 1) ** 2);
-    return request(url, init, attempt + 1);
-  }
-
-  return response;
+  return response as Response;
 }
 
-async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+async function fetchJson<T>(
+  url: string,
+  init?: RequestInit,
+  retries = REQUEST_RETRIES,
+): Promise<T> {
   const method = init?.method ?? "GET";
   const cacheKey = `${method}:${url}`;
 
@@ -74,7 +106,7 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
     if (hit && hit.expires > Date.now()) return hit.value as T;
   }
 
-  const response = await request(url, init);
+  const response = await request(url, init, 0, retries);
 
   if (!response.ok) {
     throw new UpstreamError(
@@ -92,6 +124,15 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   return json;
 }
 
+interface RobloxUserDetail {
+  id: number;
+  name: string;
+  displayName?: string;
+  hasVerifiedBadge?: boolean;
+  created?: string;
+  description?: string;
+}
+
 function toUser(data: {
   id: number;
   name: string;
@@ -99,6 +140,7 @@ function toUser(data: {
   hasVerifiedBadge?: boolean;
   created?: string;
   description?: string;
+  stats?: RobloxUser["stats"];
 }): RobloxUser {
   return {
     id: data.id,
@@ -109,6 +151,7 @@ function toUser(data: {
     description: data.description ?? null,
     avatar: null,
     profileUrl: `https://www.roblox.com/users/${data.id}/profile`,
+    ...(data.stats ? { stats: data.stats } : {}),
   };
 }
 
@@ -155,20 +198,143 @@ async function mapLimit<T, R>(
   return results;
 }
 
+async function fetchUserDetail(
+  id: number,
+  retries = 2,
+): Promise<RobloxUserDetail> {
+  return fetchJson<RobloxUserDetail>(
+    `${USERS_API}/v1/users/${id}`,
+    undefined,
+    retries,
+  );
+}
+
+function mergeDetail(
+  users: Map<number, RobloxUser>,
+  id: number,
+  detail: RobloxUserDetail,
+): void {
+  const current = users.get(id);
+  if (!current) return;
+
+  users.set(id, {
+    ...current,
+    ...toUser(detail),
+    avatar: current.avatar ?? null,
+    stats: current.stats ?? null,
+  });
+}
+
+/**
+ * Busca a data de criação das contas que vieram só com nome/ID.
+ *
+ * Uma única tentativa (como antes) deixava "data desconhecida" quando o
+ * Roblox aplicava rate limit em lotes grandes. Agora são duas passadas: a
+ * segunda é mais lenta, com mais tentativas, e só desiste depois de esgotar.
+ */
+async function enrichCreated(users: Map<number, RobloxUser>): Promise<void> {
+  const pending = [...users.keys()].filter((id) => !users.get(id)?.created);
+  if (pending.length === 0) return;
+
+  const firstPass = await mapLimit(pending, 5, async (id) => {
+    try {
+      const detail = await fetchUserDetail(id, 2);
+      mergeDetail(users, id, detail);
+    } catch {
+      // segue para a segunda passada
+    }
+    return Boolean(users.get(id)?.created);
+  });
+
+  const stillMissing = pending.filter((_, index) => !firstPass[index]);
+  if (stillMissing.length === 0) return;
+
+  await sleep(900);
+
+  await mapLimit(stillMissing, 2, async (id) => {
+    try {
+      const detail = await fetchUserDetail(id, 3);
+      mergeDetail(users, id, detail);
+    } catch {
+      // A conta continua válida; a interface mostra "data não informada".
+    }
+  });
+}
+
+async function fetchCount(url: string): Promise<number | null> {
+  try {
+    // Sem retry: estatística é extra e não pode consumir o orçamento de
+    // subrequests que a data de criação precisa.
+    const data = await fetchJson<{ count?: number }>(url, undefined, 0);
+    return typeof data.count === "number" && Number.isFinite(data.count)
+      ? data.count
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchGroupCount(id: number): Promise<number | null> {
+  try {
+    const data = await fetchJson<{ data?: unknown[] }>(
+      `${GROUPS_API}/v2/users/${id}/groups/roles`,
+      undefined,
+      0,
+    );
+    return Array.isArray(data.data) ? data.data.length : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Amigos, seguidores, seguindo e grupos. Cada conta custa quatro chamadas
+ * públicas; o cliente pede isso em segundo plano, em lotes de 8, para a
+ * busca principal continuar rápida.
+ */
+export async function lookupStats(
+  ids: number[],
+): Promise<Record<number, RobloxUserStats>> {
+  const unique = [...new Set(ids)]
+    .filter((id) => Number.isInteger(id) && id > 0)
+    .slice(0, STATS_MAX_IDS);
+  const stats: Record<number, RobloxUserStats> = {};
+
+  // 1 conta por vez: são 4 conexões simultâneas, abaixo do limite do Cloudflare.
+  await mapLimit(unique, 1, async (id) => {
+    const [friends, followers, following, groups] = await Promise.all([
+      fetchCount(`${FRIENDS_API}/v1/users/${id}/friends/count`),
+      fetchCount(`${FRIENDS_API}/v1/users/${id}/followers/count`),
+      fetchCount(`${FRIENDS_API}/v1/users/${id}/followings/count`),
+      fetchGroupCount(id),
+    ]);
+
+    if (
+      friends === null &&
+      followers === null &&
+      following === null &&
+      groups === null
+    ) {
+      return;
+    }
+
+    stats[id] = { friends, followers, following, groups };
+  });
+
+  return stats;
+}
+
 async function lookupLive(terms: string[]): Promise<LookupResult[]> {
   const users = new Map<number, RobloxUser>();
   const nameToId = new Map<string, number>();
-  const missingNames = new Set<string>();
   const missingIds = new Set<number>();
+  const errorIds = new Set<number>();
 
   const nameTerms = terms.filter((term) => !isNumericId(term));
   const idTerms = terms.filter(isNumericId).map(Number);
 
   // Nomes com menos de 3 caracteres não existem no Roblox — nem chamamos a API.
   const queryableNames = nameTerms.filter((term) => term.length >= 3);
-  for (const term of nameTerms) {
-    if (term.length < 3) missingNames.add(term.toLowerCase());
-  }
 
   for (const group of chunk(queryableNames, 50)) {
     const payload = await fetchJson<{
@@ -201,59 +367,26 @@ async function lookupLive(terms: string[]): Promise<LookupResult[]> {
       if (match) {
         nameToId.set(term.toLowerCase(), match.id);
         users.set(match.id, toUser(match));
-      } else {
-        missingNames.add(term.toLowerCase());
       }
     }
   }
 
-  await mapLimit(idTerms, 6, async (id) => {
+  await mapLimit(idTerms, 5, async (id) => {
     try {
-      const data = await fetchJson<{
-        id: number;
-        name: string;
-        displayName?: string;
-        created?: string;
-        description?: string;
-      }>(`${USERS_API}/v1/users/${id}`);
+      const data = await fetchUserDetail(id, 2);
       users.set(data.id, toUser(data));
     } catch (error) {
       if (error instanceof UpstreamError && error.status === 404) {
         missingIds.add(id);
         return;
       }
-      throw error;
+      errorIds.add(id);
     }
   });
 
-  // Enriquecimento: data de criação (individual) e avatar (em lote).
   const ids = [...users.keys()];
 
-  await mapLimit(
-    ids.filter((id) => !users.get(id)?.created),
-    7,
-    async (id) => {
-      try {
-        const detail = await fetchJson<{
-          id: number;
-          name: string;
-          displayName?: string;
-          hasVerifiedBadge?: boolean;
-          created?: string;
-          description?: string;
-        }>(`${USERS_API}/v1/users/${id}`);
-
-        const current = users.get(id);
-        users.set(id, {
-          ...(current ?? toUser(detail)),
-          ...toUser(detail),
-          avatar: current?.avatar ?? null,
-        });
-      } catch {
-        // A data de criação é um extra: a conta continua válida sem ela.
-      }
-    },
-  );
+  await enrichCreated(users);
 
   for (const group of chunk(ids, 100)) {
     const thumbs = await fetchJson<{
@@ -276,6 +409,13 @@ async function lookupLive(terms: string[]): Promise<LookupResult[]> {
       const id = Number(query);
       const user = users.get(id);
       if (user) return { query, status: "found", user };
+      if (errorIds.has(id)) {
+        return {
+          query,
+          status: "error",
+          error: "Não foi possível consultar este ID agora. Tente de novo.",
+        };
+      }
       if (missingIds.has(id)) return { query, status: "not_found" };
       return { query, status: "not_found" };
     }

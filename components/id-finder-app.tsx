@@ -41,21 +41,62 @@ import {
   downloadFile,
   formatCount,
   formatRelative,
-  parseTerms,
+  splitTerms,
   todayStamp,
 } from "@/lib/format";
+import { buildDiscordMessage } from "@/lib/share";
 import type {
   FavoriteUser,
   HistoryEntry,
   LookupResponse,
   LookupResult,
+  RobloxUserStats,
 } from "@/lib/types";
 
 type TabId = "results" | "favorites" | "history";
 
+type SortKey =
+  | "default"
+  | "name"
+  | "id"
+  | "oldest"
+  | "newest"
+  | "found"
+  | "missing";
+
 const SHARE_TEXT =
   "Idora — descubra o ID de qualquer conta do Roblox na hora. Grátis e sem login.";
 const SHARE_TITLE = "Idora — Roblox ID Finder";
+
+/**
+ * Cada Function do Cloudflare tem um teto de subrequests. Dividir a busca em
+ * blocos menores mantém a data de criação de todos os nomes dentro do limite
+ * (o lote de 50 em uma única chamada estourava e deixava datas em branco).
+ */
+const LOOKUP_CHUNK_SIZE = 20;
+/** O endpoint de estatísticas atende até 20 IDs; pedimos 8 por vez. */
+const STATS_CHUNK_SIZE = 8;
+
+async function requestLookup(terms: string[]): Promise<LookupResponse> {
+  const response = await fetch("/api/lookup", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ terms }),
+  });
+
+  const data = (await response.json().catch(() => null)) as
+    | LookupResponse
+    | { error?: string }
+    | null;
+
+  if (!response.ok) {
+    throw new Error(
+      (data && "error" in data && data.error) || "A busca falhou. Tente novamente.",
+    );
+  }
+
+  return data as LookupResponse;
+}
 
 /** Mantém a URL compartilhável: ?user=nome ou ?users=nome1,nome2 */
 function syncSearchUrl(terms: string[]) {
@@ -71,6 +112,58 @@ function syncSearchUrl(terms: string[]) {
   const next = `${url.pathname}${url.search}${url.hash}`;
   const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   if (next !== current) window.history.replaceState(window.history.state, "", next);
+}
+
+function historyKey(terms: string[]): string {
+  return terms.map((term) => term.toLowerCase()).sort().join("|");
+}
+
+function dedupeHistory(entries: HistoryEntry[]): HistoryEntry[] {
+  const seen = new Set<string>();
+  return entries.filter((entry) => {
+    const key = historyKey(entry.terms);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function createdTime(iso: string | null): number {
+  if (!iso) return Number.POSITIVE_INFINITY;
+  const time = Date.parse(iso);
+  return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time;
+}
+
+function compareResults(a: LookupResult, b: LookupResult, sort: SortKey): number {
+  if (sort === "found" || sort === "missing") {
+    const aRank = a.status === "found" ? 0 : 1;
+    const bRank = b.status === "found" ? 0 : 1;
+    return sort === "found" ? aRank - bRank : bRank - aRank;
+  }
+
+  const userA = a.user;
+  const userB = b.user;
+  if (!userA && !userB) return 0;
+  if (!userA) return 1;
+  if (!userB) return -1;
+
+  switch (sort) {
+    case "name":
+      return userA.name.localeCompare(userB.name, "pt-BR", { sensitivity: "base" });
+    case "id":
+      return userA.id - userB.id;
+    case "oldest":
+    case "newest": {
+      const timeA = createdTime(userA.created);
+      const timeB = createdTime(userB.created);
+      if (timeA === Number.POSITIVE_INFINITY && timeB === Number.POSITIVE_INFINITY) return 0;
+      if (timeA === Number.POSITIVE_INFINITY) return 1;
+      if (timeB === Number.POSITIVE_INFINITY) return -1;
+      return sort === "oldest" ? timeA - timeB : timeB - timeA;
+    }
+    default:
+      return 0;
+  }
 }
 
 const KEYS = {
@@ -112,6 +205,7 @@ export function IdFinderApp() {
   const [meta, setMeta] = useState<LookupResponse | null>(null);
   const [tab, setTab] = useState<TabId>("results");
   const [filter, setFilter] = useState("");
+  const [sort, setSort] = useState<SortKey>("default");
   const [favorites, setFavorites] = useState<FavoriteUser[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -120,13 +214,15 @@ export function IdFinderApp() {
   const [hydrated, setHydrated] = useState(false);
 
   const toastSeq = useRef(0);
+  const statsSeq = useRef(0);
   const loadingRef = useRef(false);
   const autoRanRef = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const resultsRef = useRef<HTMLElement>(null);
   const exportRef = useRef<HTMLDivElement>(null);
 
-  const terms = useMemo(() => parseTerms(input), [input]);
+  const allTerms = useMemo(() => splitTerms(input), [input]);
+  const terms = useMemo(() => allTerms.slice(0, MAX_TERMS), [allTerms]);
 
   const pushToast = useCallback((message: string, variant: ToastVariant = "success") => {
     toastSeq.current += 1;
@@ -146,7 +242,9 @@ export function IdFinderApp() {
   /* ---------------------------------------------------------------- */
   useEffect(() => {
     setFavorites(readStorage<FavoriteUser>(KEYS.favorites).filter(isFavorite));
-    setHistory(readStorage<HistoryEntry>(KEYS.history).filter(isHistory).slice(0, 24));
+    setHistory(
+      dedupeHistory(readStorage<HistoryEntry>(KEYS.history).filter(isHistory)).slice(0, 24),
+    );
 
     try {
       const draft = localStorage.getItem(KEYS.draft);
@@ -189,6 +287,50 @@ export function IdFinderApp() {
   }, [input, hydrated]);
 
   /* ---------------------------------------------------------------- */
+  /* Estatísticas (carregadas em segundo plano)                        */
+  /* ---------------------------------------------------------------- */
+  const applyStats = useCallback((stats: Record<string, RobloxUserStats>) => {
+    setResults((prev) =>
+      prev.map((item) => {
+        if (item.status !== "found" || !item.user) return item;
+        const fresh = stats[String(item.user.id)];
+        return fresh ? { ...item, user: { ...item.user, stats: fresh } } : item;
+      }),
+    );
+
+    setFavorites((prev) =>
+      prev.map((favorite) => {
+        const fresh = stats[String(favorite.id)];
+        return fresh ? { ...favorite, stats: fresh } : favorite;
+      }),
+    );
+  }, []);
+
+  const loadStats = useCallback(
+    async (ids: number[], token: number) => {
+      const unique = [...new Set(ids)];
+      for (let index = 0; index < unique.length; index += STATS_CHUNK_SIZE) {
+        if (token !== statsSeq.current) return;
+
+        const chunk = unique.slice(index, index + STATS_CHUNK_SIZE);
+        try {
+          const response = await fetch(`/api/stats?ids=${chunk.join(",")}`);
+          if (!response.ok) continue;
+
+          const data = (await response.json()) as {
+            stats?: Record<string, RobloxUserStats>;
+          };
+          if (!data.stats || token !== statsSeq.current) return;
+          applyStats(data.stats);
+        } catch {
+          // Números sociais são um extra: a busca já está na tela.
+        }
+      }
+    },
+    [applyStats],
+  );
+
+  /* ---------------------------------------------------------------- */
   /* Busca                                                             */
   /* ---------------------------------------------------------------- */
   const runSearch = useCallback(
@@ -196,7 +338,8 @@ export function IdFinderApp() {
       if (loadingRef.current) return;
 
       const source = typeof rawInput === "string" ? rawInput : input;
-      const parsed = parseTerms(source);
+      const all = splitTerms(source);
+      const parsed = all.slice(0, MAX_TERMS);
 
       if (parsed.length === 0) {
         pushToast("Digite pelo menos um nome ou ID do Roblox.", "info");
@@ -208,6 +351,19 @@ export function IdFinderApp() {
 
       syncSearchUrl(parsed);
 
+      if (all.length > MAX_TERMS) {
+        const ignored = all.slice(MAX_TERMS);
+        const preview = ignored.slice(0, 4).join(", ");
+        const rest = ignored.length > 4 ? ` e mais ${ignored.length - 4}` : "";
+        pushToast(
+          `Só os ${MAX_TERMS} primeiros foram buscados — ${ignored.length} ${
+            ignored.length === 1 ? "nome ignorado" : "nomes ignorados"
+          }: ${preview}${rest}`,
+          "info",
+        );
+      }
+
+      statsSeq.current += 1;
       loadingRef.current = true;
       setLoading(true);
       setTab("results");
@@ -216,45 +372,109 @@ export function IdFinderApp() {
       setMeta(null);
       setPendingCount(Math.min(parsed.length, 8));
 
+      const startedAt = Date.now();
+
       try {
-        const response = await fetch("/api/lookup", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ terms: parsed }),
-        });
-
-        const data = (await response.json().catch(() => null)) as
-          | LookupResponse
-          | { error?: string }
-          | null;
-
-        if (!response.ok) {
-          throw new Error(
-            (data && "error" in data && data.error) || "A busca falhou. Tente novamente.",
-          );
+        const chunks: string[][] = [];
+        for (let index = 0; index < parsed.length; index += LOOKUP_CHUNK_SIZE) {
+          chunks.push(parsed.slice(index, index + LOOKUP_CHUNK_SIZE));
         }
 
-        const payload = data as LookupResponse;
+        // Em série: 20 nomes por vez já usam 5 conexões no servidor. Disparar
+        // três blocos juntos multiplicaria o rate limit do Roblox e era o que
+        // fazia algumas datas chegarem vazias.
+        const settled: PromiseSettledResult<LookupResponse>[] = [];
+        for (const termsChunk of chunks) {
+          try {
+            settled.push({ status: "fulfilled", value: await requestLookup(termsChunk) });
+          } catch (reason) {
+            settled.push({ status: "rejected", reason });
+          }
+        }
+
+        const merged: LookupResult[] = [];
+        const chunkErrors: string[] = [];
+        let demoNotice: string | undefined;
+        let sawDemo = false;
+
+        settled.forEach((outcome, index) => {
+          if (outcome.status === "fulfilled") {
+            merged.push(...outcome.value.results);
+            if (outcome.value.mode === "demo") {
+              sawDemo = true;
+              demoNotice ??= outcome.value.notice;
+            }
+            return;
+          }
+
+          const message =
+            outcome.reason instanceof Error
+              ? outcome.reason.message
+              : "A busca falhou. Tente novamente.";
+          chunkErrors.push(message);
+          for (const query of chunks[index]) {
+            merged.push({ query, status: "error", error: message });
+          }
+        });
+
+        // O servidor já deduplica dentro de cada bloco; aqui garantimos que a
+        // mesma conta não apareça duas vezes quando os blocos se cruzam.
+        const seenIds = new Set<number>();
+        const mergedResults = merged.filter((item) => {
+          if (item.status !== "found" || !item.user) return true;
+          if (seenIds.has(item.user.id)) return false;
+          seenIds.add(item.user.id);
+          return true;
+        });
+
+        const payload: LookupResponse = {
+          mode: sawDemo ? "demo" : "live",
+          results: mergedResults,
+          tookMs: Date.now() - startedAt,
+          ...(demoNotice ? { notice: demoNotice } : {}),
+        };
+
         setResults(payload.results);
         setMeta(payload);
 
         const found = payload.results.filter((item) => item.status === "found").length;
 
-        setHistory((prev) => [
-          {
-            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            terms: parsed,
-            at: Date.now(),
-            found,
-            total: payload.results.length,
-          },
-          ...prev,
-        ].slice(0, 24));
+        const entryKey = historyKey(parsed);
+        setHistory((prev) =>
+          [
+            {
+              id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              terms: parsed,
+              at: Date.now(),
+              found,
+              total: payload.results.length,
+            },
+            ...prev.filter((entry) => historyKey(entry.terms) !== entryKey),
+          ].slice(0, 24),
+        );
+
+        if (payload.mode === "live") {
+          const idsToEnrich = payload.results
+            .filter((item) => item.status === "found" && item.user)
+            .map((item) => item.user!.id);
+          if (idsToEnrich.length > 0) {
+            void loadStats(idsToEnrich, statsSeq.current);
+          }
+        }
 
         if (payload.mode === "demo") {
           pushToast("Modo demonstração: a API do Roblox não está acessível aqui.", "info");
-        } else if (found === 0) {
+        } else if (found === 0 && chunkErrors.length === 0) {
           pushToast("Nenhuma conta encontrada. Confira a grafia e tente de novo.", "info");
+        }
+
+        if (chunkErrors.length > 0) {
+          pushToast(
+            chunkErrors.length === chunks.length
+              ? chunkErrors[0]
+              : "Parte da busca não respondeu. Toque em “Tentar de novo” nos itens que falharam.",
+            "error",
+          );
         }
 
         if (window.innerWidth < 760) {
@@ -275,7 +495,7 @@ export function IdFinderApp() {
         setPendingCount(0);
       }
     },
-    [input, pushToast],
+    [input, loadStats, pushToast],
   );
 
   useEffect(() => {
@@ -313,6 +533,7 @@ export function IdFinderApp() {
         });
 
         if (fresh.status === "found" && fresh.user) {
+          void loadStats([fresh.user.id], statsSeq.current);
           pushToast(`${fresh.user.name} encontrado!`, "success");
         } else {
           pushToast(`Ainda não encontramos "${term}".`, "info");
@@ -321,7 +542,7 @@ export function IdFinderApp() {
         pushToast(`Não foi possível consultar "${term}" agora.`, "error");
       }
     },
-    [pushToast],
+    [loadStats, pushToast],
   );
 
   const handleRetry = useCallback(
@@ -395,10 +616,12 @@ export function IdFinderApp() {
   );
 
   const clearSearch = useCallback(() => {
+    statsSeq.current += 1;
     syncSearchUrl([]);
     setResults([]);
     setMeta(null);
     setFilter("");
+    setSort("default");
     setInput("");
     setTab("results");
     textareaRef.current?.focus();
@@ -485,17 +708,21 @@ export function IdFinderApp() {
 
   const visibleResults = useMemo(() => {
     const needle = filter.trim().toLowerCase();
-    if (!needle) return results;
-    return results.filter((item) => {
-      const user = item.user;
-      return (
-        item.query.toLowerCase().includes(needle) ||
-        user?.name.toLowerCase().includes(needle) ||
-        user?.displayName.toLowerCase().includes(needle) ||
-        String(user?.id ?? "").includes(needle)
-      );
-    });
-  }, [filter, results]);
+    const filtered = !needle
+      ? [...results]
+      : results.filter((item) => {
+          const user = item.user;
+          return (
+            item.query.toLowerCase().includes(needle) ||
+            user?.name.toLowerCase().includes(needle) ||
+            user?.displayName.toLowerCase().includes(needle) ||
+            String(user?.id ?? "").includes(needle)
+          );
+        });
+
+    if (sort === "default") return filtered;
+    return filtered.sort((a, b) => compareResults(a, b, sort));
+  }, [filter, results, sort]);
 
   const exportCsv = useCallback(() => {
     if (foundUsers.length === 0) return;
@@ -542,9 +769,30 @@ export function IdFinderApp() {
     if (foundUsers.length === 0) return;
     void handleCopy(
       foundUsers.map((user) => user.id).join("\n"),
-      foundCount === 1 ? "ID copiado." : `${foundCount} IDs copiados.`,
+      foundCount === 1 ? "1 ID copiado" : `${foundCount} IDs copiados`,
     );
   }, [foundCount, foundUsers, handleCopy]);
+
+  const copyAllForDiscord = useCallback(async () => {
+    if (foundUsers.length === 0) return;
+
+    const missing = results
+      .filter((item) => item.status === "not_found")
+      .map((item) => item.query);
+    const url = `${window.location.origin}${window.location.pathname}${window.location.search}`.replace(
+      /%2C/gi,
+      ",",
+    );
+    const message = buildDiscordMessage({ users: foundUsers, missing, url });
+    const copied = await copyToClipboard(message);
+
+    pushToast(
+      copied
+        ? `${foundCount} ${foundCount === 1 ? "ID copiado" : "IDs copiados"} para o Discord`
+        : "O navegador bloqueou a cópia. Selecione o texto manualmente.",
+      copied ? "success" : "error",
+    );
+  }, [foundCount, foundUsers, pushToast, results]);
 
   const tabItems: Array<{ id: TabId; label: string; icon: ReactNode; count: number }> = [
     { id: "results", label: "Resultados", icon: <UsersIcon size={15} />, count: results.length },
@@ -635,8 +883,8 @@ export function IdFinderApp() {
         <section className={`search-card ${loading ? "is-loading" : ""}`} aria-label="Buscar contas do Roblox">
           <div className="search-label-row">
             <label htmlFor="terms">Buscar contas do Roblox</label>
-            <span className={`term-counter ${terms.length >= MAX_TERMS ? "is-full" : ""}`}>
-              {formatCount(terms.length)}/{MAX_TERMS}
+            <span className={`term-counter ${allTerms.length >= MAX_TERMS ? "is-full" : ""}`}>
+              {formatCount(allTerms.length)}/{MAX_TERMS}
             </span>
           </div>
 
@@ -727,6 +975,25 @@ export function IdFinderApp() {
 
             {tab === "results" ? (
               <div className="workspace-tools">
+                {results.length > 1 ? (
+                  <label className="sort-field">
+                    <select
+                      value={sort}
+                      onChange={(event) => setSort(event.target.value as SortKey)}
+                      aria-label="Ordenar resultados"
+                    >
+                      <option value="default">Ordem da busca</option>
+                      <option value="name">Nome (A–Z)</option>
+                      <option value="id">ID (crescente)</option>
+                      <option value="oldest">Mais antigas</option>
+                      <option value="newest">Mais recentes</option>
+                      <option value="found">Encontradas primeiro</option>
+                      <option value="missing">Não encontradas primeiro</option>
+                    </select>
+                    <ChevronDownIcon size={12} />
+                  </label>
+                ) : null}
+
                 {results.length > 3 ? (
                   <label className="filter-field">
                     <FilterIcon size={14} />
@@ -758,6 +1025,17 @@ export function IdFinderApp() {
                     >
                       <CopyIcon size={14} />
                       <span>Copiar IDs</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => void copyAllForDiscord()}
+                      aria-label="Copiar tudo para o Discord"
+                      title="Copiar nome, ID, data e link para o Discord"
+                    >
+                      <DiscordIcon size={14} />
+                      <span>Copiar tudo</span>
                     </button>
 
                     <div className="menu-wrap" ref={exportRef}>
@@ -1105,8 +1383,8 @@ export function IdFinderApp() {
                 <div>
                   <h3>Copie e organize</h3>
                   <p>
-                    Copie um ID, todos de uma vez, exporte em CSV/JSON ou salve contas
-                    nos favoritos — tudo fica no seu navegador.
+                    Copie um ID, todos de uma vez ou uma mensagem pronta para o
+                    Discord; exporte em CSV/JSON ou salve contas nos favoritos.
                   </p>
                 </div>
               </li>
