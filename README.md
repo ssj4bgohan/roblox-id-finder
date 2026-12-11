@@ -7,7 +7,7 @@ rápido e com uma interface em português no estilo iOS (vidro escuro discreto, 
 
 - Aceita **até 50 nomes ou IDs** por busca (separados por espaço, vírgula, `;`, `|` ou linha).
 - Consulta a API oficial do Roblox no servidor (sem CORS e sem expor chaves).
-- Mostra avatar, nome de exibição, selo de verificado, data de criação completa com idade da conta, bio e números públicos (amigos, seguidores, seguindo e grupos) quando a API do Roblox responde.
+- Mostra avatar, nome de exibição, selo de verificado, data de criação completa com idade da conta, bio e números públicos (amigos, seguidores, seguindo e grupos) quando a API do Roblox responde. Os números carregam em segundo plano, sem atrasar a busca.
 - Copia IDs individuais ou a lista inteira, exporta CSV, JSON ou lista e guarda histórico/favoritos no navegador (histórico sem buscas repetidas).
 - **Copiar tudo para o Discord**: gera uma mensagem em markdown com nome, ID, data, selo e o link direto da busca — com a quantidade no aviso de cópia.
 - Ordena os resultados por nome, ID, data de criação ou encontrados/não encontrados.
@@ -125,6 +125,7 @@ variável de ambiente é obrigatória.
 | `GET`  | `/api/lookup?terms=Roblox,Builderman`          | Busca por query string          |
 | `POST` | `/api/lookup` com `{ "terms": ["Roblox"] }`   | Busca em lote                   |
 | `POST` | `/api/lookup` com `{ "query": "Roblox 156" }` | Atalho para um texto livre      |
+| `GET`  | `/api/stats?ids=156,1`                        | Amigos/seguidores/grupos (até 20) |
 
 Resposta:
 
@@ -173,7 +174,7 @@ divulgação (WhatsApp, Discord, X, Stories) ficam em
 ## Limites
 
 - 50 termos por busca (a interface avisa e lista os nomes excedentes).
-- A busca é dividida em blocos de 20 termos para respeitar o limite de subrequests do Cloudflare e não perder datas de criação.
+- A busca é dividida em blocos de 8 a 20 termos para respeitar o limite de subrequests do Cloudflare e não perder datas de criação.
 - 60 requisições por minuto por IP (best-effort, em memória).
 - Cache de 10 minutos para consultas repetidas.
 - A API do Roblox é pública e não exige autenticação.
@@ -186,6 +187,8 @@ components/             UI (busca, cards, avatares, toasts)
 lib/roblox.ts           integração com a API do Roblox
 lib/share.ts            mensagem markdown de "Copiar tudo" (Discord)
 lib/lookup-api.ts       handler HTTP compartilhado (Next + Pages Function)
-functions/api/lookup.ts Cloudflare Pages Function
+lib/stats-api.ts        handler dos números públicos da conta
+functions/api/lookup.ts Cloudflare Pages Function da busca
+functions/api/stats.ts  Cloudflare Pages Function das estatísticas
 wrangler.worker.jsonc   deploy alternativo como Worker (OpenNext)
 ```

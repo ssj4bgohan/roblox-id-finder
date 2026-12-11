@@ -50,6 +50,7 @@ import type {
   HistoryEntry,
   LookupResponse,
   LookupResult,
+  RobloxUserStats,
 } from "@/lib/types";
 
 type TabId = "results" | "favorites" | "history";
@@ -73,6 +74,8 @@ const SHARE_TITLE = "Idora — Roblox ID Finder";
  * (o lote de 50 em uma única chamada estourava e deixava datas em branco).
  */
 const LOOKUP_CHUNK_SIZE = 20;
+/** O endpoint de estatísticas atende até 20 IDs; pedimos 8 por vez. */
+const STATS_CHUNK_SIZE = 8;
 
 async function requestLookup(terms: string[]): Promise<LookupResponse> {
   const response = await fetch("/api/lookup", {
@@ -211,6 +214,7 @@ export function IdFinderApp() {
   const [hydrated, setHydrated] = useState(false);
 
   const toastSeq = useRef(0);
+  const statsSeq = useRef(0);
   const loadingRef = useRef(false);
   const autoRanRef = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -283,6 +287,50 @@ export function IdFinderApp() {
   }, [input, hydrated]);
 
   /* ---------------------------------------------------------------- */
+  /* Estatísticas (carregadas em segundo plano)                        */
+  /* ---------------------------------------------------------------- */
+  const applyStats = useCallback((stats: Record<string, RobloxUserStats>) => {
+    setResults((prev) =>
+      prev.map((item) => {
+        if (item.status !== "found" || !item.user) return item;
+        const fresh = stats[String(item.user.id)];
+        return fresh ? { ...item, user: { ...item.user, stats: fresh } } : item;
+      }),
+    );
+
+    setFavorites((prev) =>
+      prev.map((favorite) => {
+        const fresh = stats[String(favorite.id)];
+        return fresh ? { ...favorite, stats: fresh } : favorite;
+      }),
+    );
+  }, []);
+
+  const loadStats = useCallback(
+    async (ids: number[], token: number) => {
+      const unique = [...new Set(ids)];
+      for (let index = 0; index < unique.length; index += STATS_CHUNK_SIZE) {
+        if (token !== statsSeq.current) return;
+
+        const chunk = unique.slice(index, index + STATS_CHUNK_SIZE);
+        try {
+          const response = await fetch(`/api/stats?ids=${chunk.join(",")}`);
+          if (!response.ok) continue;
+
+          const data = (await response.json()) as {
+            stats?: Record<string, RobloxUserStats>;
+          };
+          if (!data.stats || token !== statsSeq.current) return;
+          applyStats(data.stats);
+        } catch {
+          // Números sociais são um extra: a busca já está na tela.
+        }
+      }
+    },
+    [applyStats],
+  );
+
+  /* ---------------------------------------------------------------- */
   /* Busca                                                             */
   /* ---------------------------------------------------------------- */
   const runSearch = useCallback(
@@ -315,6 +363,7 @@ export function IdFinderApp() {
         );
       }
 
+      statsSeq.current += 1;
       loadingRef.current = true;
       setLoading(true);
       setTab("results");
@@ -404,6 +453,15 @@ export function IdFinderApp() {
           ].slice(0, 24),
         );
 
+        if (payload.mode === "live") {
+          const idsToEnrich = payload.results
+            .filter((item) => item.status === "found" && item.user)
+            .map((item) => item.user!.id);
+          if (idsToEnrich.length > 0) {
+            void loadStats(idsToEnrich, statsSeq.current);
+          }
+        }
+
         if (payload.mode === "demo") {
           pushToast("Modo demonstração: a API do Roblox não está acessível aqui.", "info");
         } else if (found === 0 && chunkErrors.length === 0) {
@@ -437,7 +495,7 @@ export function IdFinderApp() {
         setPendingCount(0);
       }
     },
-    [input, pushToast],
+    [input, loadStats, pushToast],
   );
 
   useEffect(() => {
@@ -475,6 +533,7 @@ export function IdFinderApp() {
         });
 
         if (fresh.status === "found" && fresh.user) {
+          void loadStats([fresh.user.id], statsSeq.current);
           pushToast(`${fresh.user.name} encontrado!`, "success");
         } else {
           pushToast(`Ainda não encontramos "${term}".`, "info");
@@ -483,7 +542,7 @@ export function IdFinderApp() {
         pushToast(`Não foi possível consultar "${term}" agora.`, "error");
       }
     },
-    [pushToast],
+    [loadStats, pushToast],
   );
 
   const handleRetry = useCallback(
@@ -557,6 +616,7 @@ export function IdFinderApp() {
   );
 
   const clearSearch = useCallback(() => {
+    statsSeq.current += 1;
     syncSearchUrl([]);
     setResults([]);
     setMeta(null);

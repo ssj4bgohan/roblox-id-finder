@@ -1,5 +1,10 @@
 import { demoLookup } from "./demo";
-import type { LookupResponse, LookupResult, RobloxUser } from "./types";
+import type {
+  LookupResponse,
+  LookupResult,
+  RobloxUser,
+  RobloxUserStats,
+} from "./types";
 
 const USERS_API = "https://users.roblox.com";
 const THUMBS_API = "https://thumbnails.roblox.com";
@@ -12,11 +17,8 @@ const CACHE_TTL = 10 * 60 * 1000;
 const MAX_TERMS = 50;
 const REQUEST_TIMEOUT = 8_000;
 const REQUEST_RETRIES = 3;
-/**
- * Estatísticas sociais custam 4 chamadas por conta. Limitamos para não
- * estourar o orçamento de subrequests nem o rate limit do Roblox.
- */
-const STATS_MAX_USERS = 8;
+/** O endpoint de estatísticas atende no máximo 20 contas por chamada. */
+const STATS_MAX_IDS = 20;
 
 class UpstreamError extends Error {
   status: number;
@@ -286,16 +288,20 @@ async function fetchGroupCount(id: number): Promise<number | null> {
 }
 
 /**
- * Amigos, seguidores, seguindo e grupos. São quatro endpoints por conta;
- * em lotes grandes ficariam caros e aumentariam o rate limit, então a busca
- * prioriza os dados essenciais e enriquece só buscas curtas.
+ * Amigos, seguidores, seguindo e grupos. Cada conta custa quatro chamadas
+ * públicas; o cliente pede isso em segundo plano, em lotes de 8, para a
+ * busca principal continuar rápida.
  */
-async function enrichStats(users: Map<number, RobloxUser>): Promise<void> {
-  if (users.size === 0 || users.size > STATS_MAX_USERS) return;
+export async function lookupStats(
+  ids: number[],
+): Promise<Record<number, RobloxUserStats>> {
+  const unique = [...new Set(ids)]
+    .filter((id) => Number.isInteger(id) && id > 0)
+    .slice(0, STATS_MAX_IDS);
+  const stats: Record<number, RobloxUserStats> = {};
 
-  // 1 conta por vez: cada uma dispara 4 requisições em paralelo e o
-  // Cloudflare limita a 6 conexões de saída simultâneas por invocação.
-  await mapLimit([...users.keys()], 1, async (id) => {
+  // 1 conta por vez: são 4 conexões simultâneas, abaixo do limite do Cloudflare.
+  await mapLimit(unique, 1, async (id) => {
     const [friends, followers, following, groups] = await Promise.all([
       fetchCount(`${FRIENDS_API}/v1/users/${id}/friends/count`),
       fetchCount(`${FRIENDS_API}/v1/users/${id}/followers/count`),
@@ -312,14 +318,10 @@ async function enrichStats(users: Map<number, RobloxUser>): Promise<void> {
       return;
     }
 
-    const current = users.get(id);
-    if (!current) return;
-
-    users.set(id, {
-      ...current,
-      stats: { friends, followers, following, groups },
-    });
+    stats[id] = { friends, followers, following, groups };
   });
+
+  return stats;
 }
 
 async function lookupLive(terms: string[]): Promise<LookupResult[]> {
@@ -401,8 +403,6 @@ async function lookupLive(terms: string[]): Promise<LookupResult[]> {
       }
     }
   }
-
-  await enrichStats(users);
 
   return terms.map((query): LookupResult => {
     if (isNumericId(query)) {
