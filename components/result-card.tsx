@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { memo, type CSSProperties } from "react";
 import {
   AlertIcon,
   ArrowUpRightIcon,
@@ -23,7 +23,7 @@ interface ResultCardProps {
   onRetry: (term: string) => void;
 }
 
-export function ResultCard({
+export const ResultCard = memo(function ResultCard({
   result,
   index,
   favorite,
@@ -109,6 +109,7 @@ export function ResultCard({
             type="button"
             className="btn-copy"
             onClick={() => onCopy(String(user.id), "ID copiado")}
+            aria-label={`Copiar ID ${user.id}`}
           >
             <CopyIcon size={14} />
             <span>Copiar ID</span>
@@ -181,4 +182,4 @@ export function ResultCard({
       </div>
     </li>
   );
-}
+});

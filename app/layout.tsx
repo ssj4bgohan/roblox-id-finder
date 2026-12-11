@@ -1,6 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/inter";
-import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -16,7 +14,7 @@ export const metadata: Metadata = {
     "roblox user id",
     "nome de usuário roblox",
   ],
-  authors: [{ name: "Roblox ID Finder" }],
+  authors: [{ name: "gohan" }],
   openGraph: {
     title: "Roblox ID Finder — encontre IDs em um piscar",
     description:
@@ -36,18 +34,21 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#06070c" },
-    { media: "(prefers-color-scheme: light)", color: "#f5f6fb" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+    { media: "(prefers-color-scheme: light)", color: "#f2f2f7" },
   ],
 };
 
 const themeScript = `
 try {
   var stored = localStorage.getItem('ridf:theme');
-  document.documentElement.dataset.theme = stored === 'light' || stored === 'dark' ? stored : 'dark';
+  var system = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.dataset.theme =
+    stored === 'light' || stored === 'dark' ? stored : system;
 } catch (error) {
-  document.documentElement.dataset.theme = 'dark';
+  document.documentElement.dataset.theme = 'light';
 }
 `;
 
@@ -55,11 +56,13 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="pt-BR" data-theme="dark" suppressHydrationWarning>
-      <body>
+    <html lang="pt-BR" suppressHydrationWarning>
+      <head>
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-title" content="ID Finder" />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-        {children}
-      </body>
+      </head>
+      <body>{children}</body>
     </html>
   );
 }

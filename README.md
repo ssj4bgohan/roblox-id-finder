@@ -13,7 +13,7 @@ rápido e com uma interface moderna em português.
 | Camada    | Tecnologia                                  |
 | --------- | ------------------------------------------- |
 | Front-end | Next.js 16 (App Router) + React 19           |
-| Estilo    | CSS próprio, fonte Inter + JetBrains Mono    |
+| Estilo    | CSS próprio no visual do iOS (SF Pro do sistema) |
 | API       | `lib/roblox.ts` (fetch + cache em memória)   |
 | Deploy    | Cloudflare Pages **ou** Cloudflare Workers   |
 
