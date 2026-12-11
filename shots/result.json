@@ -12,6 +12,12 @@
   "share": "4 IDs do Roblox no Idora: Roblox (1), Builderman (156), Fl4ckk0 (24104321)…\nhttp://127.0.0.1:8080/?users=Roblox%2CBuilderman%2CFl4ckk0%2Cnightmare%2Cninguem_aqui",
   "notFoundTitle": "Essa página não existe",
   "autoSearch": "Builderman",
+  "mobileShare": {
+    "title": "Idora — Roblox ID Finder",
+    "text": "Idora — descubra o ID de qualquer conta do Roblox na hora. Grátis e sem login.",
+    "url": "http://127.0.0.1:8080/"
+  },
+  "mobileToast": 0,
   "mobileLayout": {
     "scrollY": 643,
     "docScroll": 643,

@@ -1,13 +1,61 @@
-node:internal/process/promises:391
-    triggerUncaughtException(err, true /* fromPromise */);
-    ^
-
-locator.boundingBox: Timeout 30000ms exceeded.
-Call log:
-  - waiting for locator('.toast').first()
-
-    at /home/runner/work/roblox-id-finder/roblox-id-finder/check.cjs:141:52 {
-  name: 'TimeoutError'
+mobileLayout {"scrollY":643,"docScroll":643,"appScroll":0,"appOverflow":"clip visible","header":{"top":8,"bottom":60,"height":52,"position":"sticky","zIndex":"50","display":"flex","overflow":"hidden"},"headerTop":"8px","tabs":{"top":774,"bottom":832,"height":58,"position":"fixed","zIndex":"45","display":"flex","overflow":"visible"},"panel":{"top":162,"bottom":841,"height":679,"position":"relative","zIndex":"auto","display":"block","overflow":"hidden"},"at":["tab ","tab-list","card-message"]}
+{
+  "errors": [],
+  "urlAfterSearch": "http://127.0.0.1:8080/?users=Roblox%2CBuilderman%2CFl4ckk0%2Cnightmare%2Cninguem_aqui",
+  "favorites": 1,
+  "history": 1,
+  "clipboard": "1",
+  "downloads": [
+    "roblox-ids-20261211.csv",
+    "roblox-ids-20261211.json",
+    "roblox-ids-20261211.txt"
+  ],
+  "share": "4 IDs do Roblox no Idora: Roblox (1), Builderman (156), Fl4ckk0 (24104321)…\nhttp://127.0.0.1:8080/?users=Roblox%2CBuilderman%2CFl4ckk0%2Cnightmare%2Cninguem_aqui",
+  "notFoundTitle": "Essa página não existe",
+  "autoSearch": "Builderman",
+  "mobileShare": {
+    "title": "Idora — Roblox ID Finder",
+    "text": "Idora — descubra o ID de qualquer conta do Roblox na hora. Grátis e sem login.",
+    "url": "http://127.0.0.1:8080/"
+  },
+  "mobileToast": 0,
+  "mobileLayout": {
+    "scrollY": 643,
+    "docScroll": 643,
+    "appScroll": 0,
+    "appOverflow": "clip visible",
+    "header": {
+      "top": 8,
+      "bottom": 60,
+      "height": 52,
+      "position": "sticky",
+      "zIndex": "50",
+      "display": "flex",
+      "overflow": "hidden"
+    },
+    "headerTop": "8px",
+    "tabs": {
+      "top": 774,
+      "bottom": 832,
+      "height": 58,
+      "position": "fixed",
+      "zIndex": "45",
+      "display": "flex",
+      "overflow": "visible"
+    },
+    "panel": {
+      "top": 162,
+      "bottom": 841,
+      "height": 679,
+      "position": "relative",
+      "zIndex": "auto",
+      "display": "block",
+      "overflow": "hidden"
+    },
+    "at": [
+      "tab ",
+      "tab-list",
+      "card-message"
+    ]
+  }
 }
-
-Node.js v20.20.2
