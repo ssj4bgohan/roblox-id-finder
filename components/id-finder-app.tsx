@@ -16,10 +16,8 @@ import {
   CircleSlashIcon,
   CopyIcon,
   DownloadIcon,
-  ExternalIcon,
   FilterIcon,
   FlaskIcon,
-  GithubIcon,
   HistoryIcon,
   InfoIcon,
   LayersIcon,
@@ -63,9 +61,6 @@ const KEYS = {
   history: "ridf:history:v2",
   draft: "ridf:draft",
 };
-
-const SAMPLES = ["Roblox", "Builderman", "Fl4ckk0", "1"];
-const REPO_URL = "https://github.com/ssj4bgohan/roblox-id-finder";
 
 function readStorage<T>(key: string): T[] {
   try {
@@ -297,6 +292,11 @@ export function IdFinderApp() {
       }
     },
     [pushToast],
+  );
+
+  const handleRetry = useCallback(
+    (term: string) => void retryTerm(term),
+    [retryTerm],
   );
 
   const handleCopy = useCallback(
@@ -536,19 +536,15 @@ export function IdFinderApp() {
             aria-label={theme === "dark" ? "Mudar para tema claro" : "Mudar para tema escuro"}
             title={theme === "dark" ? "Tema claro" : "Tema escuro"}
           >
-            <span className="theme-glyph">{theme === "dark" ? <SunIcon size={17} /> : <MoonIcon size={17} />}</span>
+            <span className="theme-glyph" aria-hidden="true">
+              <span className="glyph is-when-dark">
+                <SunIcon size={17} />
+              </span>
+              <span className="glyph is-when-light">
+                <MoonIcon size={17} />
+              </span>
+            </span>
           </button>
-
-          <a
-            className="icon-button hide-sm"
-            href={REPO_URL}
-            target="_blank"
-            rel="noreferrer noopener"
-            aria-label="Ver o projeto no GitHub"
-            title="GitHub"
-          >
-            <GithubIcon size={17} />
-          </a>
         </div>
       </header>
 
@@ -603,7 +599,7 @@ export function IdFinderApp() {
               rows={4}
               spellCheck={false}
               autoComplete="off"
-              placeholder={"Roblox, Builderman, Fl4ckk0\nou um ID por linha, ex.: 1"}
+              placeholder={"Cole os nomes de usuário aqui\num por linha ou separados por vírgula"}
               aria-describedby="terms-help"
             />
             {input ? (
@@ -812,17 +808,8 @@ export function IdFinderApp() {
                 ) : results.length === 0 ? (
                   <div className="empty-state">
                     <div className="empty-art" aria-hidden="true">
-                      <span className="orbit orbit-a" />
-                      <span className="orbit orbit-b" />
                       <span className="empty-avatar">
-                        <UsersIcon size={20} />
-                      </span>
-                      <span className="empty-chip">3042556495</span>
-                      <span className="empty-spark empty-spark-a">
-                        <SparkleIcon size={15} />
-                      </span>
-                      <span className="empty-spark empty-spark-b">
-                        <ZapIcon size={13} />
+                        <UsersIcon size={26} />
                       </span>
                     </div>
                     <h2>Pronto quando você estiver</h2>
@@ -830,20 +817,6 @@ export function IdFinderApp() {
                       Cole um ou vários nomes de usuário (ou IDs) para começar. Cada
                       resultado vem com avatar, data de criação e cópia instantânea.
                     </p>
-                    <div className="empty-samples">
-                      <span>Tente:</span>
-                      {SAMPLES.map((sample) => (
-                        <button
-                          key={sample}
-                          type="button"
-                          className="sample-chip"
-                          onClick={() => void runSearch(sample)}
-                        >
-                          {sample}
-                          <ArrowUpRightIcon size={11} />
-                        </button>
-                      ))}
-                    </div>
                   </div>
                 ) : visibleResults.length === 0 ? (
                   <div className="no-match">
@@ -866,7 +839,7 @@ export function IdFinderApp() {
                         }
                         onCopy={handleCopy}
                         onToggleFavorite={toggleFavorite}
-                        onRetry={(term) => void retryTerm(term)}
+                        onRetry={handleRetry}
                       />
                     ))}
                   </ul>
@@ -878,9 +851,8 @@ export function IdFinderApp() {
               favorites.length === 0 ? (
                 <div className="empty-state is-compact">
                   <div className="empty-art is-small" aria-hidden="true">
-                    <span className="orbit orbit-a" />
-                    <span className="empty-star">
-                      <StarIcon size={18} />
+                    <span className="empty-avatar">
+                      <StarIcon size={22} />
                     </span>
                   </div>
                   <h2>Nenhum favorito ainda</h2>
@@ -905,7 +877,7 @@ export function IdFinderApp() {
                         favorite
                         onCopy={handleCopy}
                         onToggleFavorite={toggleFavorite}
-                        onRetry={(term) => void retryTerm(term)}
+                        onRetry={handleRetry}
                       />
                     ))}
                   </ul>
@@ -931,9 +903,8 @@ export function IdFinderApp() {
               history.length === 0 ? (
                 <div className="empty-state is-compact">
                   <div className="empty-art is-small" aria-hidden="true">
-                    <span className="orbit orbit-a" />
-                    <span className="empty-star">
-                      <HistoryIcon size={18} />
+                    <span className="empty-avatar">
+                      <HistoryIcon size={22} />
                     </span>
                   </div>
                   <h2>Seu histórico aparece aqui</h2>
@@ -1016,19 +987,8 @@ export function IdFinderApp() {
           </span>
           <div>
             <strong>IDFinder</strong>
-            <p>Feito para a comunidade brasileira de Roblox.</p>
+            <p>Feito por gohan</p>
           </div>
-        </div>
-
-        <div className="footer-links">
-          <a href="https://users.roblox.com/docs" target="_blank" rel="noreferrer noopener">
-            API do Roblox
-            <ExternalIcon size={12} />
-          </a>
-          <a href={REPO_URL} target="_blank" rel="noreferrer noopener">
-            GitHub
-            <GithubIcon size={13} />
-          </a>
         </div>
 
         <p className="footer-disclaimer">
