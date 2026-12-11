@@ -145,13 +145,7 @@ Resposta:
         "created": "2006-02-27T...",
         "description": "The official Roblox account.",
         "avatar": "https://...",
-        "profileUrl": "https://www.roblox.com/users/156/profile",
-        "stats": {
-          "friends": 42,
-          "followers": 1000,
-          "following": 7,
-          "groups": 3
-        }
+        "profileUrl": "https://www.roblox.com/users/156/profile"
       }
     }
   ]
@@ -159,6 +153,16 @@ Resposta:
 ```
 
 `status` pode ser `found`, `not_found` ou `error` (com `error` explicando o motivo).
+Os números sociais são carregados depois, em segundo plano, por `GET /api/stats?ids=156,1`:
+
+```json
+{
+  "stats": {
+    "156": { "friends": 0, "followers": 69922610, "following": 67852415, "groups": 4 }
+  },
+  "tookMs": 643
+}
+```
 
 ## Marca
 
@@ -174,7 +178,8 @@ divulgação (WhatsApp, Discord, X, Stories) ficam em
 ## Limites
 
 - 50 termos por busca (a interface avisa e lista os nomes excedentes).
-- A busca é dividida em blocos de 8 a 20 termos para respeitar o limite de subrequests do Cloudflare e não perder datas de criação.
+- A busca é dividida em blocos de 20 termos para respeitar o limite de subrequests do Cloudflare e não perder datas de criação.
+- Os números sociais vêm de `/api/stats?ids=…`, em blocos de 8, sem atrasar a busca principal.
 - 60 requisições por minuto por IP (best-effort, em memória).
 - Cache de 10 minutos para consultas repetidas.
 - A API do Roblox é pública e não exige autenticação.
