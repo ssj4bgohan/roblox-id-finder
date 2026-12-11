@@ -24,6 +24,7 @@ import {
   LayersIcon,
   RefreshIcon,
   SearchIcon,
+  ShareIcon,
   ShieldIcon,
   StarIcon,
   TrashIcon,
@@ -51,6 +52,9 @@ import type {
 } from "@/lib/types";
 
 type TabId = "results" | "favorites" | "history";
+
+const SHARE_TEXT =
+  "Idora — descubra o ID de qualquer conta do Roblox na hora. Grátis e sem login.";
 
 const KEYS = {
   favorites: "ridf:favorites:v2",
@@ -291,6 +295,30 @@ export function IdFinderApp() {
     [retryTerm],
   );
 
+  const shareApp = useCallback(async () => {
+    const url = window.location.origin;
+    const data = {
+      title: "Idora — Roblox ID Finder",
+      text: SHARE_TEXT,
+      url,
+    };
+
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share(data);
+        return;
+      } catch (error) {
+        if ((error as DOMException)?.name === "AbortError") return;
+      }
+    }
+
+    const copied = await copyToClipboard(`${SHARE_TEXT}\n${url}`);
+    pushToast(
+      copied ? "Convite copiado — só colar! 🪪" : "Não foi possível compartilhar agora.",
+      copied ? "success" : "error",
+    );
+  }, [pushToast]);
+
   const handleCopy = useCallback(
     async (text: string, label = "Copiado!") => {
       const ok = await copyToClipboard(text);
@@ -507,6 +535,16 @@ export function IdFinderApp() {
           >
             <InfoIcon size={15} />
             <span>Como funciona</span>
+          </button>
+
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => void shareApp()}
+            aria-label="Compartilhar o Idora"
+            title="Compartilhar"
+          >
+            <ShareIcon size={17} />
           </button>
         </div>
       </header>

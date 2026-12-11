@@ -5,9 +5,9 @@ export const metadata: Metadata = {
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_SITE_URL ?? "https://roblox-id-finder-mu.vercel.app",
   ),
-  title: "Idora — encontre IDs do Roblox na hora",
+  title: "Idora — o ID de qualquer conta do Roblox, na hora",
   description:
-    "Busque o ID de qualquer conta do Roblox a partir do nome de usuário. Avatar, data de criação, cópia em um clique, exportação CSV/JSON, favoritos e histórico — grátis e sem login.",
+    "Cole os nomes e receba ID, avatar e data de criação. Copie, exporte em CSV e salve favoritos. Grátis, sem login.",
   applicationName: "Idora",
   keywords: [
     "roblox id",
@@ -25,9 +25,9 @@ export const metadata: Metadata = {
     apple: "/apple-touch-icon.png",
   },
   openGraph: {
-    title: "Idora — encontre IDs do Roblox na hora",
+    title: "Idora — o ID de qualquer conta do Roblox, na hora",
     description:
-      "Cole vários nomes de usuário e receba o ID, o avatar e a data de criação de cada conta do Roblox.",
+      "Cole os nomes e receba ID, avatar e data de criação. Copie, exporte em CSV e salve favoritos. Grátis, sem login.",
     type: "website",
     locale: "pt_BR",
     siteName: "Idora",
@@ -42,9 +42,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Idora — encontre IDs do Roblox na hora",
+    title: "Idora — o ID de qualquer conta do Roblox, na hora",
     description:
-      "Busca em lote, cópia instantânea, exportação e favoritos. Grátis, sem login.",
+      "Busca em lote, cópia com 1 toque, exportação em CSV e favoritos. Grátis, sem login.",
     images: ["/og.png"],
   },
   appleWebApp: {

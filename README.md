@@ -153,7 +153,9 @@ O nome do site é **Idora** (de “ID” + sufixo de app). O logotipo final est�
 `icon-512.png`, `apple-touch-icon.png`) e o ícone do Next em `app/icon.png`.
 
 Para gerar um logotipo com uma IA, use o prompt pronto em
-[`brand/logo-prompt.md`](brand/logo-prompt.md).
+[`brand/logo-prompt.md`](brand/logo-prompt.md). As mensagens prontas de
+divulgação (WhatsApp, Discord, X, Stories) ficam em
+[`brand/share-message.md`](brand/share-message.md).
 
 ## Limites
 
