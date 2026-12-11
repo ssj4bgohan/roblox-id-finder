@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  AlertIcon,
   ArrowUpRightIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -34,6 +35,7 @@ import {
 } from "@/components/icons";
 import { ResultCard } from "@/components/result-card";
 import { ToastStack, type ToastItem, type ToastVariant } from "@/components/toast-stack";
+import { LOOKUP_ERROR_MESSAGES } from "@/lib/lookup-errors";
 import {
   MAX_TERMS,
   copyToClipboard,
@@ -48,8 +50,10 @@ import { buildDiscordMessage } from "@/lib/share";
 import type {
   FavoriteUser,
   HistoryEntry,
+  LookupErrorCode,
   LookupResponse,
   LookupResult,
+  RobloxUser,
   RobloxUserStats,
 } from "@/lib/types";
 
@@ -69,20 +73,49 @@ const SHARE_TEXT =
 const SHARE_TITLE = "Idora — Roblox ID Finder";
 
 /**
- * Cada Function do Cloudflare tem um teto de subrequests. Dividir a busca em
- * blocos menores mantém a data de criação de todos os nomes dentro do limite
- * (o lote de 50 em uma única chamada estourava e deixava datas em branco).
+ * Grupos pequenos + pausa entre eles evitam 50 chamadas simultâneas ao Roblox.
+ * O servidor ainda resolve cada grupo em lote e consulta o cache antes de ir
+ * à API, então 5 por vez é rápido sem estourar o rate limit.
  */
-const LOOKUP_CHUNK_SIZE = 20;
+const LOOKUP_CHUNK_SIZE = 5;
+const LOOKUP_CHUNK_GAP_MS = 350;
+/** Recuperação da data em segundo plano: 2s e 5s depois do primeiro resultado. */
+const DETAIL_RECOVERY_DELAYS = [2_000, 5_000];
 /** O endpoint de estatísticas atende até 20 IDs; pedimos 8 por vez. */
 const STATS_CHUNK_SIZE = 8;
+/** O endpoint de bios também aceita até 20 IDs por chamada. */
+const BIO_CHUNK_SIZE = 20;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+class LookupRequestError extends Error {
+  code: LookupErrorCode;
+
+  constructor(message: string, code: LookupErrorCode) {
+    super(message);
+    this.name = "LookupRequestError";
+    this.code = code;
+  }
+}
+
+function codeFromStatus(status: number): LookupErrorCode {
+  if (status === 429) return "rate_limited";
+  if (status === 0) return "network";
+  return "upstream";
+}
 
 async function requestLookup(terms: string[]): Promise<LookupResponse> {
-  const response = await fetch("/api/lookup", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ terms }),
-  });
+  let response: Response;
+
+  try {
+    response = await fetch("/api/lookup", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ terms }),
+    });
+  } catch {
+    throw new LookupRequestError(LOOKUP_ERROR_MESSAGES.network, "network");
+  }
 
   const data = (await response.json().catch(() => null)) as
     | LookupResponse
@@ -90,12 +123,15 @@ async function requestLookup(terms: string[]): Promise<LookupResponse> {
     | null;
 
   if (!response.ok) {
-    throw new Error(
-      (data && "error" in data && data.error) || "A busca falhou. Tente novamente.",
-    );
+    const code = codeFromStatus(response.status);
+    throw new LookupRequestError(LOOKUP_ERROR_MESSAGES[code], code);
   }
 
-  return data as LookupResponse;
+  if (!data || !("results" in data)) {
+    throw new LookupRequestError(LOOKUP_ERROR_MESSAGES.upstream, "upstream");
+  }
+
+  return data;
 }
 
 /** Mantém a URL compartilhável: ?user=nome ou ?users=nome1,nome2 */
@@ -201,6 +237,9 @@ export function IdFinderApp() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [pendingCount, setPendingCount] = useState(3);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [retryingTerm, setRetryingTerm] = useState<string | null>(null);
+  const [recoveringIds, setRecoveringIds] = useState<number[]>([]);
   const [results, setResults] = useState<LookupResult[]>([]);
   const [meta, setMeta] = useState<LookupResponse | null>(null);
   const [tab, setTab] = useState<TabId>("results");
@@ -215,6 +254,7 @@ export function IdFinderApp() {
 
   const toastSeq = useRef(0);
   const statsSeq = useRef(0);
+  const searchSeq = useRef(0);
   const loadingRef = useRef(false);
   const autoRanRef = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -330,6 +370,113 @@ export function IdFinderApp() {
     [applyStats],
   );
 
+  /**
+   * O lote pode devolver uma conta sem a data se a API oscilou. Em vez de
+   * deixar "data não informada" para sempre, tentamos de novo em segundo
+   * plano e atualizamos o card quando a data chega.
+   */
+  const reloadMissingDetails = useCallback(
+    async (ids: number[], token: number) => {
+      const unique = [...new Set(ids)];
+      if (unique.length === 0) return;
+
+      setRecoveringIds((prev) => [...new Set([...prev, ...unique])]);
+      const pending = new Set(unique);
+
+      try {
+        for (const delay of DETAIL_RECOVERY_DELAYS) {
+          if (pending.size === 0 || token !== searchSeq.current) break;
+          await sleep(delay);
+          if (token !== searchSeq.current) break;
+
+          try {
+            const data = await requestLookup([...pending].map(String));
+            const recovered = new Map<number, RobloxUser>();
+
+            for (const item of data.results) {
+              if (item.status === "found" && item.user?.created) {
+                recovered.set(item.user.id, item.user);
+              }
+            }
+            if (recovered.size === 0) continue;
+
+            setResults((prev) =>
+              prev.map((item) => {
+                if (!item.user) return item;
+                const fresh = recovered.get(item.user.id);
+                if (!fresh) return item;
+                return {
+                  ...item,
+                  user: {
+                    ...item.user,
+                    ...fresh,
+                    description: fresh.description ?? item.user.description,
+                    stats: item.user.stats,
+                    avatar: item.user.avatar ?? fresh.avatar,
+                  },
+                };
+              }),
+            );
+
+            for (const id of recovered.keys()) pending.delete(id);
+          } catch {
+            // A próxima passada (5s) tenta de novo.
+          }
+        }
+      } finally {
+        if (token === searchSeq.current) {
+          setRecoveringIds((prev) => prev.filter((id) => !unique.includes(id)));
+        }
+      }
+    },
+    [],
+  );
+
+  const applyBios = useCallback((bios: Record<string, string>) => {
+    setResults((prev) =>
+      prev.map((item) => {
+        if (item.status !== "found" || !item.user) return item;
+        const description = bios[String(item.user.id)];
+        return description
+          ? { ...item, user: { ...item.user, description } }
+          : item;
+      }),
+    );
+
+    setFavorites((prev) =>
+      prev.map((favorite) => {
+        const description = bios[String(favorite.id)];
+        return description ? { ...favorite, description } : favorite;
+      }),
+    );
+  }, []);
+
+  /**
+   * A bio saiu do GET de usuário em 08/2026. Buscamos em segundo plano para
+   * não atrasar a busca principal e escondemos o campo quando não existe.
+   */
+  const loadBios = useCallback(
+    async (ids: number[], token: number) => {
+      const unique = [...new Set(ids)];
+      for (let index = 0; index < unique.length; index += BIO_CHUNK_SIZE) {
+        if (token !== searchSeq.current) return;
+        const chunk = unique.slice(index, index + BIO_CHUNK_SIZE);
+
+        try {
+          const response = await fetch(`/api/bio?ids=${chunk.join(",")}`);
+          if (!response.ok) continue;
+
+          const data = (await response.json()) as { bios?: Record<string, string> };
+          if (!data.bios || token !== searchSeq.current) return;
+          applyBios(data.bios);
+        } catch {
+          // Bio é um extra: o card continua válido sem ela.
+        }
+      }
+    },
+    [applyBios],
+  );
+
   /* ---------------------------------------------------------------- */
   /* Busca                                                             */
   /* ---------------------------------------------------------------- */
@@ -363,6 +510,8 @@ export function IdFinderApp() {
         );
       }
 
+      searchSeq.current += 1;
+      const token = searchSeq.current;
       statsSeq.current += 1;
       loadingRef.current = true;
       setLoading(true);
@@ -370,6 +519,8 @@ export function IdFinderApp() {
       setFilter("");
       setResults([]);
       setMeta(null);
+      setRecoveringIds([]);
+      setProgress({ done: 0, total: parsed.length });
       setPendingCount(Math.min(parsed.length, 8));
 
       const startedAt = Date.now();
@@ -380,20 +531,25 @@ export function IdFinderApp() {
           chunks.push(parsed.slice(index, index + LOOKUP_CHUNK_SIZE));
         }
 
-        // Em série: 20 nomes por vez já usam 5 conexões no servidor. Disparar
-        // três blocos juntos multiplicaria o rate limit do Roblox e era o que
-        // fazia algumas datas chegarem vazias.
+        // Em série e em grupos de 5: nada de 50 requisições simultâneas.
         const settled: PromiseSettledResult<LookupResponse>[] = [];
-        for (const termsChunk of chunks) {
+        let completed = 0;
+
+        for (const [index, termsChunk] of chunks.entries()) {
           try {
             settled.push({ status: "fulfilled", value: await requestLookup(termsChunk) });
           } catch (reason) {
             settled.push({ status: "rejected", reason });
           }
+
+          completed = Math.min(parsed.length, completed + termsChunk.length);
+          setProgress({ done: completed, total: parsed.length });
+
+          if (index < chunks.length - 1) await sleep(LOOKUP_CHUNK_GAP_MS);
         }
 
         const merged: LookupResult[] = [];
-        const chunkErrors: string[] = [];
+        const chunkErrors: LookupErrorCode[] = [];
         let demoNotice: string | undefined;
         let sawDemo = false;
 
@@ -407,13 +563,14 @@ export function IdFinderApp() {
             return;
           }
 
-          const message =
-            outcome.reason instanceof Error
-              ? outcome.reason.message
-              : "A busca falhou. Tente novamente.";
-          chunkErrors.push(message);
+          const code =
+            outcome.reason instanceof LookupRequestError
+              ? outcome.reason.code
+              : "upstream";
+          chunkErrors.push(code);
+          const message = LOOKUP_ERROR_MESSAGES[code];
           for (const query of chunks[index]) {
-            merged.push({ query, status: "error", error: message });
+            merged.push({ query, status: "error", code, error: message });
           }
         });
 
@@ -434,10 +591,13 @@ export function IdFinderApp() {
           ...(demoNotice ? { notice: demoNotice } : {}),
         };
 
+        if (token !== searchSeq.current) return;
+
         setResults(payload.results);
         setMeta(payload);
 
         const found = payload.results.filter((item) => item.status === "found").length;
+        const errorResults = payload.results.filter((item) => item.status === "error");
 
         const entryKey = historyKey(parsed);
         setHistory((prev) =>
@@ -460,21 +620,37 @@ export function IdFinderApp() {
           if (idsToEnrich.length > 0) {
             void loadStats(idsToEnrich, statsSeq.current);
           }
+
+          const idsForBio = payload.results
+            .filter((item) => item.status === "found" && item.user && !item.user.description)
+            .map((item) => item.user!.id);
+          if (idsForBio.length > 0) {
+            void loadBios(idsForBio, token);
+          }
+
+          const missingDates = payload.results
+            .filter((item) => item.status === "found" && item.user && !item.user.created)
+            .map((item) => item.user!.id);
+          if (missingDates.length > 0) {
+            void reloadMissingDetails(missingDates, token);
+          }
         }
+
+        const allCodes = new Set<LookupErrorCode>([
+          ...errorResults.map((item) => item.code ?? "upstream"),
+          ...chunkErrors,
+        ]);
 
         if (payload.mode === "demo") {
           pushToast("Modo demonstração: a API do Roblox não está acessível aqui.", "info");
-        } else if (found === 0 && chunkErrors.length === 0) {
+        } else if (allCodes.has("rate_limited")) {
+          pushToast(LOOKUP_ERROR_MESSAGES.rate_limited, "error");
+        } else if (allCodes.has("network")) {
+          pushToast(LOOKUP_ERROR_MESSAGES.network, "error");
+        } else if (allCodes.has("upstream")) {
+          pushToast(LOOKUP_ERROR_MESSAGES.upstream, "error");
+        } else if (found === 0) {
           pushToast("Nenhuma conta encontrada. Confira a grafia e tente de novo.", "info");
-        }
-
-        if (chunkErrors.length > 0) {
-          pushToast(
-            chunkErrors.length === chunks.length
-              ? chunkErrors[0]
-              : "Parte da busca não respondeu. Toque em “Tentar de novo” nos itens que falharam.",
-            "error",
-          );
         }
 
         if (window.innerWidth < 760) {
@@ -483,19 +659,23 @@ export function IdFinderApp() {
           }, 120);
         }
       } catch (error) {
+        if (token !== searchSeq.current) return;
         setResults([]);
         setMeta(null);
         pushToast(
-          error instanceof Error ? error.message : "Não foi possível concluir a busca.",
+          error instanceof LookupRequestError
+            ? LOOKUP_ERROR_MESSAGES[error.code]
+            : "Não foi possível concluir a busca.",
           "error",
         );
       } finally {
         loadingRef.current = false;
         setLoading(false);
         setPendingCount(0);
+        setProgress(null);
       }
     },
-    [input, loadStats, pushToast],
+    [input, loadBios, loadStats, pushToast, reloadMissingDetails],
   );
 
   useEffect(() => {
@@ -514,14 +694,12 @@ export function IdFinderApp() {
 
   const retryTerm = useCallback(
     async (term: string) => {
+      const token = searchSeq.current;
+
       try {
-        const response = await fetch("/api/lookup", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ terms: [term] }),
-        });
-        const data = (await response.json()) as LookupResponse | { error?: string };
-        if (!response.ok || !("results" in data)) throw new Error();
+        const data = await requestLookup([term]);
+        if (token !== searchSeq.current) return;
+
         const fresh = data.results[0];
         if (!fresh) throw new Error();
 
@@ -535,19 +713,47 @@ export function IdFinderApp() {
         if (fresh.status === "found" && fresh.user) {
           void loadStats([fresh.user.id], statsSeq.current);
           pushToast(`${fresh.user.name} encontrado!`, "success");
+        } else if (fresh.status === "error") {
+          pushToast(fresh.error ?? LOOKUP_ERROR_MESSAGES.upstream, "error");
         } else {
-          pushToast(`Ainda não encontramos "${term}".`, "info");
+          pushToast("Nenhuma conta encontrada. Confira a grafia e tente de novo.", "info");
         }
-      } catch {
-        pushToast(`Não foi possível consultar "${term}" agora.`, "error");
+      } catch (error) {
+        pushToast(
+          error instanceof LookupRequestError
+            ? LOOKUP_ERROR_MESSAGES[error.code]
+            : `Não foi possível consultar "${term}" agora.`,
+          "error",
+        );
       }
     },
     [loadStats, pushToast],
   );
 
+  /**
+   * "Tentar de novo" respeita o backoff: 429 espera 3s e erro de rede 1s
+   * antes de chamar a API de novo, em vez de disparar na hora.
+   */
   const handleRetry = useCallback(
-    (term: string) => void retryTerm(term),
-    [retryTerm],
+    async (term: string) => {
+      if (retryingTerm) return;
+
+      const current = results.find((item) => item.query === term && item.status === "error");
+      const delay =
+        current?.code === "rate_limited" ? 3_000 : current?.code === "network" ? 1_000 : 0;
+
+      setRetryingTerm(term);
+      try {
+        if (delay > 0) {
+          pushToast(`Aguarde ${Math.ceil(delay / 1000)}s antes de tentar de novo.`, "info");
+          await sleep(delay);
+        }
+        await retryTerm(term);
+      } finally {
+        setRetryingTerm(null);
+      }
+    },
+    [pushToast, results, retryingTerm, retryTerm],
   );
 
   const shareApp = useCallback(async () => {
@@ -616,10 +822,14 @@ export function IdFinderApp() {
   );
 
   const clearSearch = useCallback(() => {
+    searchSeq.current += 1;
     statsSeq.current += 1;
     syncSearchUrl([]);
     setResults([]);
     setMeta(null);
+    setProgress(null);
+    setRecoveringIds([]);
+    setRetryingTerm(null);
     setFilter("");
     setSort("default");
     setInput("");
@@ -704,7 +914,8 @@ export function IdFinderApp() {
   );
 
   const foundCount = foundUsers.length;
-  const missingCount = results.filter((item) => item.status !== "found").length;
+  const missingCount = results.filter((item) => item.status === "not_found").length;
+  const errorCount = results.filter((item) => item.status === "error").length;
 
   const visibleResults = useMemo(() => {
     const needle = filter.trim().toLowerCase();
@@ -1102,6 +1313,12 @@ export function IdFinderApp() {
                         {formatCount(missingCount)} não {missingCount === 1 ? "encontrado" : "encontrados"}
                       </span>
                     ) : null}
+                    {errorCount > 0 ? (
+                      <span className="summary-stat is-error-summary">
+                        <AlertIcon size={12} />
+                        {formatCount(errorCount)} com erro
+                      </span>
+                    ) : null}
                     <span className="summary-stat is-time">
                       <ZapIcon size={12} />
                       {formatCount(meta.tookMs)} ms
@@ -1128,9 +1345,11 @@ export function IdFinderApp() {
                         <span className="skeleton-action" />
                       </div>
                     ))}
-                    <p className="skeleton-caption">
+                    <p className="skeleton-caption" aria-live="polite">
                       <span className="spinner is-small" aria-hidden="true" />
-                      Consultando a API pública do Roblox…
+                      {progress
+                        ? `Buscando ${progress.done}/${progress.total}…`
+                        : "Consultando a API pública do Roblox…"}
                     </p>
                   </div>
                 ) : results.length === 0 ? (
@@ -1168,6 +1387,10 @@ export function IdFinderApp() {
                         onCopy={handleCopy}
                         onToggleFavorite={toggleFavorite}
                         onRetry={handleRetry}
+                        retrying={retryingTerm === result.query}
+                        recoveringDate={
+                          !!result.user && recoveringIds.includes(result.user.id)
+                        }
                       />
                     ))}
                   </ul>

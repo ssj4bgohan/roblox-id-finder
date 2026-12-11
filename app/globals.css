@@ -1068,6 +1068,17 @@ kbd {
   color: #7cf29b;
 }
 
+.summary-stat.is-missing {
+  color: var(--text-2);
+}
+
+.summary-stat.is-error-summary {
+  border-color: rgba(255, 159, 10, 0.38);
+  background-color: rgba(255, 159, 10, 0.14);
+  background-image: none;
+  color: #ffc168;
+}
+
 .summary-stat.is-time {
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
@@ -1400,6 +1411,14 @@ kbd {
 
 .meta-text {
   white-space: nowrap;
+}
+
+.meta-text.is-loading {
+  color: var(--text-3);
+}
+
+.is-spinning {
+  animation: spin 0.9s linear infinite;
 }
 
 .meta-age {
