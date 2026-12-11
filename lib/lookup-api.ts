@@ -11,7 +11,7 @@ import { lookupTerms, normalizeTerms } from "./roblox";
  */
 
 const WINDOW_MS = 60_000;
-const MAX_REQUESTS = 60;
+const MAX_REQUESTS = 120;
 const buckets = new Map<string, { count: number; resetAt: number }>();
 
 function isRateLimited(request: Request): boolean {
@@ -116,7 +116,7 @@ async function handlePost(request: Request): Promise<Response> {
     );
   }
 
-  if (Array.isArray(rawTerms) && rawTerms.length > 100) {
+  if (Array.isArray(rawTerms) && rawTerms.length > 50) {
     return json({ error: "Limite de 50 termos por busca." }, 400);
   }
 

@@ -798,6 +798,11 @@ kbd {
     0 10px 24px rgba(0, 0, 0, 0.32);
 }
 
+.btn-secondary:disabled {
+  cursor: wait;
+  opacity: 0.62;
+}
+
 .btn-secondary.is-compact {
   height: 30px;
   padding: 0 11px;
@@ -1066,6 +1071,17 @@ kbd {
   background-color: rgba(48, 209, 88, 0.16);
   background-image: none;
   color: #7cf29b;
+}
+
+.summary-stat.is-missing {
+  color: var(--text-2);
+}
+
+.summary-stat.is-error-summary {
+  border-color: rgba(255, 159, 10, 0.38);
+  background-color: rgba(255, 159, 10, 0.14);
+  background-image: none;
+  color: #ffc168;
 }
 
 .summary-stat.is-time {
@@ -1400,6 +1416,14 @@ kbd {
 
 .meta-text {
   white-space: nowrap;
+}
+
+.meta-text.is-loading {
+  color: var(--text-3);
+}
+
+.is-spinning {
+  animation: spin 0.9s linear infinite;
 }
 
 .meta-age {

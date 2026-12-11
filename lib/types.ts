@@ -1,5 +1,8 @@
 export type LookupStatus = "found" | "not_found" | "error";
 
+/** Erros da API que precisam de mensagens diferentes de "não encontrado". */
+export type LookupErrorCode = "rate_limited" | "network" | "upstream";
+
 /** Números públicos da conta. `null` = a API não respondeu para aquele campo. */
 export interface RobloxUserStats {
   friends?: number | null;
@@ -25,6 +28,7 @@ export interface LookupResult {
   status: LookupStatus;
   user?: RobloxUser;
   error?: string;
+  code?: LookupErrorCode;
 }
 
 export interface LookupResponse {

@@ -21,6 +21,10 @@ interface ResultCardProps {
   onCopy: (text: string, label?: string) => void;
   onToggleFavorite: (result: LookupResult) => void;
   onRetry: (term: string) => void;
+  /** O botão "Tentar de novo" está aguardando o backoff ou a resposta. */
+  retrying?: boolean;
+  /** A data de criação sumiu no lote e está sendo buscada de novo. */
+  recoveringDate?: boolean;
 }
 
 export const ResultCard = memo(function ResultCard({
@@ -30,6 +34,8 @@ export const ResultCard = memo(function ResultCard({
   onCopy,
   onToggleFavorite,
   onRetry,
+  retrying = false,
+  recoveringDate = false,
 }: ResultCardProps) {
   const style = { "--index": index } as CSSProperties;
 
@@ -68,8 +74,12 @@ export const ResultCard = memo(function ResultCard({
               <CopyIcon size={12} />
             </button>
             <span className="meta-sep" aria-hidden="true" />
-            <span className="meta-text">
-              {formatFullDate(user.created)}
+            <span className={`meta-text ${!user.created && recoveringDate ? "is-loading" : ""}`}>
+              {user.created
+                ? formatFullDate(user.created)
+                : recoveringDate
+                  ? "buscando data…"
+                  : "data não informada"}
               {user.created ? (
                 <span className="meta-age"> • {formatAccountAge(user.created)}</span>
               ) : null}
@@ -176,10 +186,11 @@ export const ResultCard = memo(function ResultCard({
             type="button"
             className="btn-secondary"
             onClick={() => onRetry(result.query)}
-            aria-label="Tentar de novo"
+            disabled={retrying}
+            aria-label={retrying ? "Aguarde para tentar de novo" : "Tentar de novo"}
           >
-            <RefreshIcon size={14} />
-            <span>Tentar de novo</span>
+            <RefreshIcon size={14} className={retrying ? "is-spinning" : undefined} />
+            <span>{retrying ? "Aguarde…" : "Tentar de novo"}</span>
           </button>
         </div>
       </li>
@@ -209,10 +220,11 @@ export const ResultCard = memo(function ResultCard({
           type="button"
           className="btn-secondary"
           onClick={() => onRetry(result.query)}
-          aria-label="Tentar de novo"
+          disabled={retrying}
+          aria-label={retrying ? "Aguarde para tentar de novo" : "Tentar de novo"}
         >
-          <RefreshIcon size={14} />
-          <span>Tentar de novo</span>
+          <RefreshIcon size={14} className={retrying ? "is-spinning" : undefined} />
+          <span>{retrying ? "Aguarde…" : "Tentar de novo"}</span>
         </button>
       </div>
     </li>
