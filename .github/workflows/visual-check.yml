@@ -162,10 +162,32 @@ jobs:
             });
             const m = await mctx.newPage();
             m.on("pageerror", (e) => out.errors.push("mobile: " + String(e)));
+            await m.addInitScript(() => {
+              Object.defineProperty(navigator, "share", {
+                configurable: true,
+                value: async (data) => {
+                  window.__shared = data;
+                },
+              });
+            });
             await m.route("**/api/lookup", (r) => r.fulfill({ json: payload }));
             await m.goto(BASE, { waitUntil: "networkidle" });
             await m.waitForTimeout(700);
             await m.screenshot({ path: "shots/mobile-top.png" });
+
+            await m.getByRole("button", { name: "Compartilhar o Idora" }).click();
+            await m.waitForTimeout(400);
+            out.mobileShare = await m.evaluate(() => window.__shared);
+            out.toastBox = await m.locator(".toast").first().boundingBox();
+            out.searchBox = await m.locator(".search-card").boundingBox();
+            assert(out.mobileShare && out.mobileShare.text, "navigator.share não foi usado");
+            assert(
+              out.toastBox.y >= out.searchBox.y + out.searchBox.height - 1,
+              "toast cobre o campo de busca",
+            );
+            await m.screenshot({ path: "shots/mobile-share-toast.png" });
+            await m.locator(".toast-close").first().click();
+            await m.waitForTimeout(250);
 
             await m.fill("#terms", "Roblox\nBuilderman\nFl4ckk0\nnightmare\nninguem_aqui");
             await m.getByRole("button", { name: "Buscar IDs" }).click();

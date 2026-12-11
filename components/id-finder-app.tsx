@@ -557,6 +557,8 @@ export function IdFinderApp() {
   /* ---------------------------------------------------------------- */
   return (
     <div className="app-shell">
+      <div className="top-scrim" aria-hidden="true" />
+
       <div className="aurora" aria-hidden="true">
         <span className="aurora-blob aurora-a" />
         <span className="aurora-blob aurora-b" />

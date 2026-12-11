@@ -136,6 +136,22 @@ img {
    Shell e fundo vivo (aurora)
    ================================================================ */
 
+.top-scrim {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 40;
+  height: 88px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.92),
+    rgba(0, 0, 0, 0.55) 55%,
+    transparent
+  );
+}
+
 .app-shell {
   position: relative;
   display: flex;
@@ -1725,7 +1741,7 @@ kbd {
   position: fixed;
   bottom: calc(20px + env(safe-area-inset-bottom));
   left: 50%;
-  z-index: 80;
+  z-index: 55;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1740,8 +1756,8 @@ kbd {
   gap: 10px;
   padding: 11px 12px;
   border-radius: 18px;
-  --glass-tint: rgba(16, 19, 27, 0.92);
-  --glass-blur: 18px;
+  --glass-tint: rgba(16, 19, 27, 0.95);
+  --glass-blur: 20px;
   border-color: rgba(255, 255, 255, 0.12);
   pointer-events: auto;
   animation: toast-in 0.24s ease-out;
