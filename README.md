@@ -1,1 +1,165 @@
+# Roblox ID Finder
 
+Encontre o **ID numérico** de qualquer usuário do Roblox a partir do nome — em lote,
+rápido e com uma interface moderna em português.
+
+- Aceita **até 50 nomes ou IDs** por busca (separados por espaço, vírgula, `;`, `|` ou linha).
+- Consulta a API oficial do Roblox no servidor (sem CORS e sem expor chaves).
+- Mostra avatar, nome de exibição, selo de verificado, data de criação e link do perfil.
+- Copia IDs individuais ou a lista inteira, exporta CSV e guarda histórico/favoritos no navegador.
+
+## Stack
+
+| Camada    | Tecnologia                                  |
+| --------- | ------------------------------------------- |
+| Front-end | Next.js 16 (App Router) + React 19           |
+| Estilo    | CSS próprio, fonte Inter + JetBrains Mono    |
+| API       | `lib/roblox.ts` (fetch + cache em memória)   |
+| Deploy    | Cloudflare Pages **ou** Cloudflare Workers   |
+
+---
+
+## Rodar localmente
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+```
+
+O modo demo (dados de exemplo) só é ativado com `NODE_ENV=development` ou
+`ALLOW_DEMO_FALLBACK=1`. Em produção os dados vêm sempre da API oficial.
+
+---
+
+## Deploy no Cloudflare Pages (recomendado)
+
+O projeto é publicado como **site estático + uma Pages Function** para a busca:
+
+- `npm run build:pages` gera o HTML/CSS/JS em `out/`;
+- `functions/api/lookup.ts` é compilado automaticamente pelo Pages e atende
+  `POST /api/lookup` no runtime do Cloudflare.
+
+### Configuração do projeto no painel
+
+Em **Workers & Pages → (seu projeto Pages) → Settings → Build**:
+
+| Campo                     | Valor                |
+| ------------------------- | -------------------- |
+| Framework preset          | **None**             |
+| Build command             | `npm run build:pages` |
+| Build output directory    | `out`                |
+| Root directory            | `/` (vazio)          |
+
+E em **Settings → Environment variables** (Production e Preview):
+
+| Variável       | Valor |
+| -------------- | ----- |
+| `NODE_VERSION` | `22`  |
+
+> O preset **None** é importante: presets de Next.js tentam rodar o build
+> serverless (`@cloudflare/next-on-pages`), que não suporta Next 16.
+
+### Se o projeto atual está com a configuração errada
+
+Sintomas clássicos (aparecem no log de build):
+
+```
+Error: Output directory "npx wrangler deploy" not found.
+Wrangler configuration file ... does not appear to be valid
+```
+
+Isso acontece quando o campo **Build output directory** recebeu um comando.
+Corrija em **Settings → Build** com os valores da tabela acima e clique em
+**Retry deployment**. Se o painel não deixar editar, crie um projeto novo:
+**Create → Pages → Connect to Git** e use a mesma configuração.
+
+### Testar o build do Pages localmente
+
+```bash
+npm run build:pages
+npx wrangler pages dev out --port 8788
+```
+
+Abra `http://localhost:8788` e faça uma busca: a Function responde em
+`/api/lookup`.
+
+---
+
+## Alternativa: Cloudflare Workers (OpenNext)
+
+O app também roda inteiro como Worker (Next.js completo, incluindo o route
+handler `app/api/lookup/route.ts`). A configuração fica em
+`wrangler.worker.jsonc`.
+
+```bash
+npx wrangler login
+npm run cf:deploy     # build do OpenNext + wrangler deploy
+```
+
+- Build local: `npm run cf:build`
+- Preview local: `npm run cf:preview`
+- Config: `wrangler.worker.jsonc` (nome do Worker: `roblox-id-finder`)
+
+> O arquivo **não** se chama `wrangler.jsonc` de propósito: se existir um
+> `wrangler.jsonc` na raiz, o build do Pages tenta validá-lo e falha.
+
+---
+
+## Deploy na Vercel
+
+Importe o repositório e mantenha os comandos padrão (`npm run build`). Nenhuma
+variável de ambiente é obrigatória.
+
+---
+
+## API
+
+| Método | Rota                                          | Descrição                       |
+| ------ | --------------------------------------------- | ------------------------------- |
+| `GET`  | `/api/lookup?terms=Roblox,Builderman`          | Busca por query string          |
+| `POST` | `/api/lookup` com `{ "terms": ["Roblox"] }`   | Busca em lote                   |
+| `POST` | `/api/lookup` com `{ "query": "Roblox 156" }` | Atalho para um texto livre      |
+
+Resposta:
+
+```json
+{
+  "mode": "live",
+  "tookMs": 412,
+  "results": [
+    {
+      "query": "Builderman",
+      "status": "found",
+      "user": {
+        "id": 156,
+        "name": "Builderman",
+        "displayName": "Builderman",
+        "verified": true,
+        "created": "2006-02-27T...",
+        "avatar": "https://...",
+        "profileUrl": "https://www.roblox.com/users/156/profile"
+      }
+    }
+  ]
+}
+```
+
+`status` pode ser `found`, `not_found` ou `error` (com `error` explicando o motivo).
+
+## Limites
+
+- 50 termos por busca.
+- 60 requisições por minuto por IP (best-effort, em memória).
+- Cache de 10 minutos para consultas repetidas.
+- A API do Roblox é pública e não exige autenticação.
+
+## Estrutura
+
+```
+app/                    páginas e estilos (App Router)
+components/             UI (busca, cards, avatares, toasts)
+lib/roblox.ts           integração com a API do Roblox
+lib/lookup-api.ts       handler HTTP compartilhado (Next + Pages Function)
+functions/api/lookup.ts Cloudflare Pages Function
+wrangler.worker.jsonc   deploy alternativo como Worker (OpenNext)
+```
