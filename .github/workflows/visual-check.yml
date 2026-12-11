@@ -1,0 +1,160 @@
+name: visual-check
+
+on:
+  push:
+    branches: [arena/b4e6dc84-roblox-id-finder]
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install deps + build
+        run: |
+          npm install --no-audit --no-fund
+          npm run build:pages
+
+      - name: Playwright
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1.49.0
+          npx playwright install --with-deps chromium
+
+      - name: Server
+        run: |
+          npx --yes serve@14 out -l 8080 --no-clipboard > /tmp/serve.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/ > /dev/null && break; sleep 1; done
+          curl -s -o /dev/null -w "server %{http_code}\n" http://127.0.0.1:8080/
+
+      - name: Screenshots
+        run: |
+          mkdir -p shots
+          cat > /tmp/shot.cjs <<'EOF'
+          const { chromium } = require("playwright");
+          const fs = require("fs");
+
+          const avatar = "data:image/svg+xml;utf8," + encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0A84FF"/><stop offset="1" stop-color="#5E5CE6"/></linearGradient></defs><rect width="120" height="120" fill="url(#g)"/><circle cx="60" cy="46" r="22" fill="#fff" opacity=".85"/><rect x="24" y="78" width="72" height="34" rx="17" fill="#fff" opacity=".85"/></svg>'
+          );
+
+          const user = (id, name, displayName, extra = {}) => ({
+            id, name, displayName, verified: id === 1,
+            created: "2009-04-21T18:22:11.4Z",
+            description: "Conta de teste para conferir o layout.",
+            avatar,
+            profileUrl: `https://www.roblox.com/users/${id}/profile`,
+            ...extra,
+          });
+
+          const payload = {
+            mode: "live",
+            tookMs: 412,
+            results: [
+              { query: "Roblox", status: "found", user: user(1, "Roblox", "Roblox") },
+              { query: "Builderman", status: "found", user: user(156, "Builderman", "Builderman") },
+              { query: "Fl4ckk0", status: "found", user: user(24104321, "Fl4ckk0", "Flacko") },
+              { query: "nightmare_on_admin", status: "found", user: user(901233012, "nightmare_on_admin", "nightmare") },
+              { query: "conta_que_nao_existe", status: "not_found" },
+              { query: "timeout_user", status: "error", error: "Não conseguimos falar com a API do Roblox agora." },
+            ],
+          };
+
+          const styles = (page) => page.evaluate(() => {
+            const pick = (sel) => {
+              const el = document.querySelector(sel);
+              if (!el) return null;
+              const cs = getComputedStyle(el);
+              return {
+                backdrop: cs.backdropFilter || cs.webkitBackdropFilter,
+                radius: cs.borderRadius,
+                width: Math.round(el.getBoundingClientRect().width),
+                height: Math.round(el.getBoundingClientRect().height),
+                bg: cs.backgroundColor,
+                bgImage: cs.backgroundImage.slice(0, 120),
+                position: cs.position,
+              };
+            };
+            return {
+              header: pick(".site-header"),
+              card: pick(".search-card"),
+              panel: pick(".workspace-panel"),
+              tabs: pick(".tab-list"),
+              primary: pick(".btn-primary"),
+              chip: pick(".id-chip"),
+            };
+          });
+
+          (async () => {
+            const browser = await chromium.launch();
+            const out = {};
+
+            const desktop = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+            const p = await desktop.newPage();
+            await p.route("**/api/lookup", (r) => r.fulfill({ json: payload }));
+            await p.goto("http://127.0.0.1:8080/", { waitUntil: "networkidle" });
+            await p.waitForTimeout(1200);
+            await p.screenshot({ path: "shots/desktop-top.png" });
+
+            await p.fill("#terms", "Roblox\nBuilderman\nFl4ckk0\nnightmare_on_admin\nconta_que_nao_existe\ntimeout_user");
+            await p.waitForTimeout(300);
+            await p.screenshot({ path: "shots/desktop-focus.png" });
+            await p.getByRole("button", { name: "Buscar IDs" }).click();
+            await p.waitForSelector(".result-card");
+            await p.waitForTimeout(800);
+            await p.screenshot({ path: "shots/desktop-results.png" });
+            out.desktop = await styles(p);
+
+            await p.getByRole("button", { name: "Como funciona" }).click();
+            await p.waitForTimeout(500);
+            await p.screenshot({ path: "shots/desktop-modal.png" });
+            await p.keyboard.press("Escape");
+            await p.waitForTimeout(300);
+
+            await p.evaluate(() => window.scrollTo(0, 520));
+            await p.waitForTimeout(400);
+            await p.screenshot({ path: "shots/desktop-scrolled.png" });
+
+            const mobile = await browser.newContext({
+              viewport: { width: 390, height: 844 },
+              deviceScaleFactor: 2,
+              isMobile: true,
+              hasTouch: true,
+            });
+            const m = await mobile.newPage();
+            await m.route("**/api/lookup", (r) => r.fulfill({ json: payload }));
+            await m.goto("http://127.0.0.1:8080/", { waitUntil: "networkidle" });
+            await m.waitForTimeout(1000);
+            await m.screenshot({ path: "shots/mobile-top.png" });
+
+            await m.fill("#terms", "Roblox\nBuilderman\nFl4ckk0\nnightmare_on_admin\nconta_que_nao_existe\ntimeout_user");
+            await m.getByRole("button", { name: "Buscar IDs" }).click();
+            await m.waitForSelector(".result-card");
+            await m.waitForTimeout(800);
+            await m.evaluate(() => window.scrollTo(0, 420));
+            await m.waitForTimeout(400);
+            await m.screenshot({ path: "shots/mobile-results.png" });
+            out.mobile = await styles(m);
+
+            await m.getByRole("button", { name: "Como funciona" }).click();
+            await m.waitForTimeout(600);
+            await m.screenshot({ path: "shots/mobile-modal.png" });
+
+            fs.writeFileSync("shots/styles.json", JSON.stringify(out, null, 2));
+            console.log(JSON.stringify(out, null, 2));
+            await browser.close();
+          })();
+          EOF
+          node /tmp/shot.cjs
+
+      - name: Upload shots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots
+          if-no-files-found: warn
