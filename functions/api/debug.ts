@@ -1,46 +1,38 @@
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
-function matches(text: string, regex: RegExp): string[] {
-  const out: string[] = [];
-  for (const match of text.matchAll(regex)) {
-    out.push(match[1] ?? match[0]);
-    if (out.length >= 5) break;
-  }
-  return out;
+function cookieFrom(response: Response): string {
+  const raw = response.headers.get("set-cookie") ?? "";
+  return raw
+    .split(/,(?=\s*[^;=]+=)/)
+    .map((part) => part.split(";")[0].trim())
+    .filter(Boolean)
+    .join("; ");
 }
 
 export const onRequest = async (context: { request: Request }): Promise<Response> => {
   const url = new URL(context.request.url);
-  const ids = (url.searchParams.get("ids") ?? "156").split(",").map(Number);
-  const id = ids[0];
-  const out: Record<string, unknown> = { ids };
+  const id = Number(url.searchParams.get("ids")?.split(",")[0] ?? "156");
+  const out: Record<string, unknown> = { id };
 
+  // 1. Cookie de visitante da home + profile-platform com esse cookie.
   try {
-    const response = await fetch(`https://www.roblox.com/users/${id}/profile`, {
-      headers: { "user-agent": UA, accept: "text/html,application/xhtml+xml" },
+    const home = await fetch("https://www.roblox.com/", {
+      headers: { "user-agent": UA, accept: "text/html" },
       redirect: "follow",
     });
-    const text = await response.text();
-    out.html = {
-      status: response.status,
-      length: text.length,
-      descriptionJson: matches(text, /"description"\s*:\s*"([^"]{0,600})"/g),
-      createdJson: matches(text, /"created"\s*:\s*"([^"]+)"/g),
-      joinDateJson: matches(text, /"joinDate"\s*:\s*"([^"]+)"/g),
-      memberSinceJson: matches(text, /"memberSince"\s*:\s*"([^"]+)"/g),
-      accountCreatedJson: matches(text, /"accountCreated"\s*:\s*"([^"]+)"/g),
-      metaDescription: matches(text, /<meta[^>]+(?:name|property)="(?:description|og:description)"[^>]*>/gi),
-      joinedText: matches(text, /joined[^<]{0,120}/gi),
-      bioClass: matches(text, /profile-about[^<]{0,300}/gi),
-    };
-  } catch (error) {
-    out.htmlError = String(error);
-  }
+    const cookie = cookieFrom(home);
+    out.cookieNames = cookie.split("; ").map((part) => part.split("=")[0]);
+    out.homeStatus = home.status;
 
-  try {
-    const response = await fetch(`https://apis.roblox.com/profile-platform-api/v1/profiles/get`, {
+    const profile = await fetch("https://apis.roblox.com/profile-platform-api/v1/profiles/get", {
       method: "POST",
-      headers: { "content-type": "application/json", "user-agent": UA },
+      headers: {
+        "content-type": "application/json",
+        "user-agent": UA,
+        origin: "https://www.roblox.com",
+        referer: `https://www.roblox.com/users/${id}/profile`,
+        ...(cookie ? { cookie } : {}),
+      },
       body: JSON.stringify({
         profileId: String(id),
         profileType: "User",
@@ -48,24 +40,39 @@ export const onRequest = async (context: { request: Request }): Promise<Response
           { component: "UserProfileHeader" },
           { component: "About" },
           { component: "Statistics" },
-          { component: "Communities" },
-          { component: "CurrentlyWearing" },
         ],
         includeComponentOrdering: true,
       }),
     });
-    const data = (await response.json()) as Record<string, unknown>;
+    const data = (await profile.json()) as Record<string, unknown>;
     const components = (data.components ?? {}) as Record<string, unknown>;
-    out.profilePlatform = {
-      status: response.status,
-      componentKeys: Object.keys(components),
+    out.profileWithCookie = {
+      status: profile.status,
+      keys: Object.keys(components),
       about: components.About ?? null,
       statistics: components.Statistics ?? null,
-      ordering: data.componentOrdering ?? null,
     };
   } catch (error) {
-    out.profilePlatformError = String(error);
+    out.cookieError = String(error);
   }
+
+  // 2. Limite real do GET individual: 35 chamadas em sequência.
+  const statuses: Record<string, number> = {};
+  let first429 = -1;
+  const started = Date.now();
+  for (let index = 0; index < 35; index += 1) {
+    try {
+      const response = await fetch(`https://users.roblox.com/v1/users/${1000000000 + index}`, {
+        headers: { "user-agent": UA, accept: "application/json" },
+      });
+      statuses[response.status] = (statuses[response.status] ?? 0) + 1;
+      if (response.status === 429 && first429 < 0) first429 = index;
+    } catch {
+      statuses.error = (statuses.error ?? 0) + 1;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  out.getLoop = { statuses, first429, ms: Date.now() - started };
 
   return new Response(JSON.stringify(out), {
     headers: { "content-type": "application/json", "cache-control": "no-store" },
