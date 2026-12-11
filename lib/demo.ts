@@ -6,6 +6,7 @@ interface DemoSeed {
   displayName: string;
   created: string;
   description: string;
+  verified?: boolean;
 }
 
 /**
@@ -18,6 +19,7 @@ const DEMO_USERS: DemoSeed[] = [
     id: 1,
     name: "Roblox",
     displayName: "Roblox",
+    verified: true,
     created: "2006-02-27T21:06:40.3Z",
     description: "The official Roblox account.",
   },
@@ -25,6 +27,7 @@ const DEMO_USERS: DemoSeed[] = [
     id: 156,
     name: "Builderman",
     displayName: "Builderman",
+    verified: true,
     created: "2006-05-22T21:06:40.3Z",
     description: "Fundador. Construindo mundos desde 2006.",
   },
@@ -137,6 +140,7 @@ export function demoLookup(terms: string[]): LookupResponse {
           id: hit.id,
           name: hit.name,
           displayName: hit.displayName,
+          verified: hit.verified,
           created: hit.created,
           description: hit.description,
           avatar: null,

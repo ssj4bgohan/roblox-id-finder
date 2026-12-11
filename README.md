@@ -2,6 +2,8 @@
 
 Encontre o **ID de qualquer conta do Roblox** a partir do nome de usuário — ou o contrário. Uma interface moderna, em português, feita para buscar em lote, copiar rápido e organizar resultados.
 
+**Site ao vivo:** https://roblox-id-finder-mu.vercel.app
+
 ![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?logo=typescript&logoColor=white)
 ![Deploy](https://img.shields.io/badge/deploy-Vercel-black?logo=vercel)
@@ -16,7 +18,8 @@ Encontre o **ID de qualquer conta do Roblox** a partir do nome de usuário — o
 - **Tema claro/escuro**, animações discretas e layout responsivo.
 - **Atalhos**: `/` foca a busca, `Ctrl/Cmd + Enter` busca, `Esc` fecha menus.
 - **Fallback inteligente** — cada conta sem thumbnail ganha um avatar "blocky" gerado localmente; falhas de rede recebem tratamento amigável.
-- **Modo demonstração** — quando o ambiente não tem acesso à API do Roblox (por exemplo, uma sandbox fechada), a interface mostra perfis fictícios com um aviso claro. Em produção, os dados são reais.
+- **Contas verificadas** — o selo oficial do Roblox (`hasVerifiedBadge`) aparece ao lado do nome quando existe.
+- **Modo demonstração** — quando o ambiente de desenvolvimento não tem acesso à API do Roblox, a interface mostra perfis fictícios com um aviso claro. Em produção o fallback fica desligado (a menos que `ALLOW_DEMO_FALLBACK=1`), para nunca exibir dados inventados como se fossem reais.
 
 ## 🧱 Stack
 
@@ -45,7 +48,7 @@ npm run build
 npm start
 ```
 
-> A API do Roblox é pública, mas exige saída de rede. Em ambientes sem internet, a aplicação entra automaticamente no modo demonstração.
+> A API do Roblox é pública, mas exige saída de rede. Em desenvolvimento sem internet, a aplicação entra no modo demonstração. Para permitir esse fallback também em produção, defina `ALLOW_DEMO_FALLBACK=1`.
 
 ## 🔌 API
 
@@ -112,7 +115,7 @@ lib/
 
 ## ☁️ Deploy na Vercel
 
-O projeto é um Next.js padrão — basta importar o repositório na Vercel (framework detectado automaticamente) e publicar. Nenhuma variável de ambiente é necessária.
+O projeto é um Next.js padrão — basta importar o repositório na Vercel (framework detectado automaticamente) e publicar. Nenhuma variável de ambiente é necessária. O site deste repositório está publicado em https://roblox-id-finder-mu.vercel.app.
 
 ```bash
 vercel --prod

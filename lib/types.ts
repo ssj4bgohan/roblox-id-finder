@@ -4,6 +4,7 @@ export interface RobloxUser {
   id: number;
   name: string;
   displayName: string;
+  verified?: boolean;
   created: string | null;
   description: string | null;
   avatar: string | null;

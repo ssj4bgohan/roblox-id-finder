@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 import {
   AlertIcon,
   ArrowUpRightIcon,
+  CheckIcon,
   CircleSlashIcon,
   CopyIcon,
   RefreshIcon,
@@ -45,6 +46,11 @@ export function ResultCard({
         <div className="identity">
           <div className="identity-top">
             <span className="username">{user.name}</span>
+            {user.verified ? (
+              <span className="verified-badge" title="Conta verificada pelo Roblox" aria-label="Conta verificada pelo Roblox">
+                <CheckIcon size={10} />
+              </span>
+            ) : null}
             {user.displayName && user.displayName !== user.name ? (
               <span className="displayname">{user.displayName}</span>
             ) : null}

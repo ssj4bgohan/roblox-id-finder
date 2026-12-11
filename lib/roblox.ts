@@ -97,6 +97,7 @@ function toUser(data: {
   id: number;
   name: string;
   displayName?: string;
+  hasVerifiedBadge?: boolean;
   created?: string;
   description?: string;
 }): RobloxUser {
@@ -104,6 +105,7 @@ function toUser(data: {
     id: data.id,
     name: data.name,
     displayName: data.displayName || data.name,
+    verified: Boolean(data.hasVerifiedBadge),
     created: data.created ?? null,
     description: data.description ?? null,
     avatar: null,
@@ -237,6 +239,7 @@ async function lookupLive(terms: string[]): Promise<LookupResult[]> {
           id: number;
           name: string;
           displayName?: string;
+          hasVerifiedBadge?: boolean;
           created?: string;
           description?: string;
         }>(`${USERS_API}/v1/users/${id}`);
