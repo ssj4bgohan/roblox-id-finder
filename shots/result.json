@@ -11,5 +11,44 @@
   ],
   "share": "4 IDs do Roblox no Idora: Roblox (1), Builderman (156), Fl4ckk0 (24104321)…\nhttp://127.0.0.1:8080/?users=Roblox%2CBuilderman%2CFl4ckk0%2Cnightmare%2Cninguem_aqui",
   "notFoundTitle": "Essa página não existe",
-  "autoSearch": "Builderman"
+  "autoSearch": "Builderman",
+  "mobileLayout": {
+    "scrollY": 643,
+    "docScroll": 643,
+    "appScroll": 0,
+    "appOverflow": "clip visible",
+    "header": {
+      "top": 8,
+      "bottom": 60,
+      "height": 52,
+      "position": "sticky",
+      "zIndex": "50",
+      "display": "flex",
+      "overflow": "hidden"
+    },
+    "headerTop": "8px",
+    "tabs": {
+      "top": 774,
+      "bottom": 832,
+      "height": 58,
+      "position": "fixed",
+      "zIndex": "45",
+      "display": "flex",
+      "overflow": "visible"
+    },
+    "panel": {
+      "top": 162,
+      "bottom": 841,
+      "height": 679,
+      "position": "relative",
+      "zIndex": "auto",
+      "display": "block",
+      "overflow": "hidden"
+    },
+    "at": [
+      "tab ",
+      "tab-list",
+      "card-message"
+    ]
+  }
 }
