@@ -20,11 +20,6 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: "Gohan" }],
   manifest: "/manifest.webmanifest",
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: { index: true, follow: true },
-  },
   icons: {
     icon: [{ url: "/icon.png", type: "image/png" }],
     apple: "/apple-touch-icon.png",
