@@ -42,7 +42,6 @@ async function request(
   try {
     response = await fetch(url, {
       ...init,
-      cache: "no-store",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT),
       headers: {
         accept: "application/json",
@@ -315,9 +314,12 @@ export async function lookupTerms(rawTerms: unknown[]): Promise<LookupResponse> 
     };
   } catch (error) {
     if (error instanceof UpstreamError && error.network) {
+      // `process` só existe no Node e nos runtimes com nodejs_compat:
+      // no Cloudflare Pages (workerd puro) lemos a flag com segurança.
+      const env =
+        typeof process !== "undefined" ? process.env : undefined;
       const demoAllowed =
-        process.env.NODE_ENV === "development" ||
-        process.env.ALLOW_DEMO_FALLBACK === "1";
+        env?.NODE_ENV === "development" || env?.ALLOW_DEMO_FALLBACK === "1";
 
       if (demoAllowed) {
         return { ...demoLookup(terms), tookMs: Date.now() - startedAt };
