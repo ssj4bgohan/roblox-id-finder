@@ -1,0 +1,14 @@
+{
+  "name": "Idora — Roblox ID Finder",
+  "short_name": "Idora",
+  "description": "Encontre o ID de qualquer conta do Roblox a partir do nome de usuário.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "maskable" }
+  ]
+}

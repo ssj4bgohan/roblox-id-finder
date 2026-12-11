@@ -1,7 +1,7 @@
-# Roblox ID Finder
+# Idora
 
 Encontre o **ID numérico** de qualquer usuário do Roblox a partir do nome — em lote,
-rápido e com uma interface moderna em português.
+rápido e com uma interface em português no estilo iOS (Liquid Glass, modo escuro).
 
 - Aceita **até 50 nomes ou IDs** por busca (separados por espaço, vírgula, `;`, `|` ou linha).
 - Consulta a API oficial do Roblox no servidor (sem CORS e sem expor chaves).
@@ -13,7 +13,7 @@ rápido e com uma interface moderna em português.
 | Camada    | Tecnologia                                  |
 | --------- | ------------------------------------------- |
 | Front-end | Next.js 16 (App Router) + React 19           |
-| Estilo    | CSS próprio no visual do iOS (SF Pro do sistema) |
+| Estilo    | iOS 26 / Liquid Glass, só modo escuro, fonte SF do sistema |
 | API       | `lib/roblox.ts` (fetch + cache em memória)   |
 | Deploy    | Cloudflare Pages **ou** Cloudflare Workers   |
 
@@ -145,6 +145,14 @@ Resposta:
 ```
 
 `status` pode ser `found`, `not_found` ou `error` (com `error` explicando o motivo).
+
+## Marca
+
+O nome do site é **Idora** (de “ID” + sufixo de app). A marca no cabeçalho, o ícone
+e as cores vivem em `app/icon.svg` e `app/globals.css`.
+
+Para gerar um logotipo com uma IA, use o prompt pronto em
+[`brand/logo-prompt.md`](brand/logo-prompt.md).
 
 ## Limites
 
