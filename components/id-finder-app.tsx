@@ -1,0 +1,1122 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import {
+  ArrowUpRightIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  CircleSlashIcon,
+  CopyIcon,
+  DownloadIcon,
+  ExternalIcon,
+  FilterIcon,
+  FlaskIcon,
+  GithubIcon,
+  HistoryIcon,
+  InfoIcon,
+  LayersIcon,
+  MoonIcon,
+  RefreshIcon,
+  SearchIcon,
+  ShieldIcon,
+  SparkleIcon,
+  StarIcon,
+  SunIcon,
+  TrashIcon,
+  UsersIcon,
+  XIcon,
+  ZapIcon,
+} from "@/components/icons";
+import { ResultCard } from "@/components/result-card";
+import { ToastStack, type ToastItem, type ToastVariant } from "@/components/toast-stack";
+import {
+  MAX_TERMS,
+  copyToClipboard,
+  csvEscape,
+  downloadFile,
+  formatCount,
+  formatRelative,
+  parseTerms,
+  todayStamp,
+} from "@/lib/format";
+import type {
+  FavoriteUser,
+  HistoryEntry,
+  LookupResponse,
+  LookupResult,
+} from "@/lib/types";
+
+type TabId = "results" | "favorites" | "history";
+type Theme = "dark" | "light";
+
+const KEYS = {
+  theme: "ridf:theme",
+  favorites: "ridf:favorites:v2",
+  history: "ridf:history:v2",
+  draft: "ridf:draft",
+};
+
+const SAMPLES = ["Roblox", "Builderman", "Fl4ckk0", "1"];
+const REPO_URL = "https://github.com/ssj4bgohan/roblox-id-finder";
+
+function readStorage<T>(key: string): T[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function isFavorite(value: unknown): value is FavoriteUser {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as FavoriteUser;
+  return typeof candidate.id === "number" && typeof candidate.name === "string";
+}
+
+function isHistory(value: unknown): value is HistoryEntry {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as HistoryEntry;
+  return (
+    typeof candidate.id === "string" &&
+    Array.isArray(candidate.terms) &&
+    typeof candidate.at === "number"
+  );
+}
+
+export function IdFinderApp() {
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [pendingCount, setPendingCount] = useState(3);
+  const [results, setResults] = useState<LookupResult[]>([]);
+  const [meta, setMeta] = useState<LookupResponse | null>(null);
+  const [tab, setTab] = useState<TabId>("results");
+  const [filter, setFilter] = useState("");
+  const [favorites, setFavorites] = useState<FavoriteUser[]>([]);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [theme, setTheme] = useState<Theme>("dark");
+  const [exportOpen, setExportOpen] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+
+  const toastSeq = useRef(0);
+  const loadingRef = useRef(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const resultsRef = useRef<HTMLElement>(null);
+  const exportRef = useRef<HTMLDivElement>(null);
+
+  const terms = useMemo(() => parseTerms(input), [input]);
+
+  const pushToast = useCallback((message: string, variant: ToastVariant = "success") => {
+    toastSeq.current += 1;
+    const id = toastSeq.current;
+    setToasts((prev) => [...prev.slice(-2), { id, message, variant }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((toast) => toast.id !== id));
+    }, 3800);
+  }, []);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((toast) => toast.id !== id));
+  }, []);
+
+  /* ---------------------------------------------------------------- */
+  /* Persistência                                                      */
+  /* ---------------------------------------------------------------- */
+  useEffect(() => {
+    const storedTheme = document.documentElement.dataset.theme;
+    if (storedTheme === "light" || storedTheme === "dark") setTheme(storedTheme);
+
+    setFavorites(readStorage<FavoriteUser>(KEYS.favorites).filter(isFavorite));
+    setHistory(readStorage<HistoryEntry>(KEYS.history).filter(isHistory).slice(0, 24));
+
+    try {
+      const draft = localStorage.getItem(KEYS.draft);
+      if (typeof draft === "string") setInput(draft);
+    } catch {
+      /* ignora */
+    }
+
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(KEYS.favorites, JSON.stringify(favorites.slice(0, 200)));
+    } catch {
+      /* ignora */
+    }
+  }, [favorites, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(KEYS.history, JSON.stringify(history.slice(0, 24)));
+    } catch {
+      /* ignora */
+    }
+  }, [history, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(KEYS.draft, input);
+      } catch {
+        /* ignora */
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [input, hydrated]);
+
+  /* ---------------------------------------------------------------- */
+  /* Busca                                                             */
+  /* ---------------------------------------------------------------- */
+  const runSearch = useCallback(
+    async (rawInput?: string) => {
+      if (loadingRef.current) return;
+
+      const source = typeof rawInput === "string" ? rawInput : input;
+      const parsed = parseTerms(source);
+
+      if (parsed.length === 0) {
+        pushToast("Digite pelo menos um nome ou ID do Roblox.", "info");
+        textareaRef.current?.focus();
+        return;
+      }
+
+      if (source !== input) setInput(source);
+
+      loadingRef.current = true;
+      setLoading(true);
+      setTab("results");
+      setFilter("");
+      setResults([]);
+      setMeta(null);
+      setPendingCount(Math.min(parsed.length, 8));
+
+      try {
+        const response = await fetch("/api/lookup", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ terms: parsed }),
+        });
+
+        const data = (await response.json().catch(() => null)) as
+          | LookupResponse
+          | { error?: string }
+          | null;
+
+        if (!response.ok) {
+          throw new Error(
+            (data && "error" in data && data.error) || "A busca falhou. Tente novamente.",
+          );
+        }
+
+        const payload = data as LookupResponse;
+        setResults(payload.results);
+        setMeta(payload);
+
+        const found = payload.results.filter((item) => item.status === "found").length;
+
+        setHistory((prev) => [
+          {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            terms: parsed,
+            at: Date.now(),
+            found,
+            total: payload.results.length,
+          },
+          ...prev,
+        ].slice(0, 24));
+
+        if (payload.mode === "demo") {
+          pushToast("Modo demonstração: a API do Roblox não está acessível aqui.", "info");
+        } else if (found === 0) {
+          pushToast("Nenhuma conta encontrada. Confira a grafia e tente de novo.", "info");
+        }
+
+        if (window.innerWidth < 760) {
+          window.setTimeout(() => {
+            resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }, 120);
+        }
+      } catch (error) {
+        setResults([]);
+        setMeta(null);
+        pushToast(
+          error instanceof Error ? error.message : "Não foi possível concluir a busca.",
+          "error",
+        );
+      } finally {
+        loadingRef.current = false;
+        setLoading(false);
+        setPendingCount(0);
+      }
+    },
+    [input, pushToast],
+  );
+
+  const retryTerm = useCallback(
+    async (term: string) => {
+      try {
+        const response = await fetch("/api/lookup", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ terms: [term] }),
+        });
+        const data = (await response.json()) as LookupResponse | { error?: string };
+        if (!response.ok || !("results" in data)) throw new Error();
+        const fresh = data.results[0];
+        if (!fresh) throw new Error();
+
+        setResults((prev) => {
+          const exists = prev.some((item) => item.query === term);
+          return exists
+            ? prev.map((item) => (item.query === term ? fresh : item))
+            : [...prev, fresh];
+        });
+
+        if (fresh.status === "found" && fresh.user) {
+          pushToast(`${fresh.user.name} encontrado!`, "success");
+        } else {
+          pushToast(`Ainda não encontramos "${term}".`, "info");
+        }
+      } catch {
+        pushToast(`Não foi possível consultar "${term}" agora.`, "error");
+      }
+    },
+    [pushToast],
+  );
+
+  const handleCopy = useCallback(
+    async (text: string, label = "Copiado!") => {
+      const ok = await copyToClipboard(text);
+      pushToast(
+        ok ? label : "O navegador bloqueou a cópia. Selecione o texto manualmente.",
+        ok ? "success" : "error",
+      );
+    },
+    [pushToast],
+  );
+
+  const toggleFavorite = useCallback(
+    (result: LookupResult) => {
+      const user = result.user;
+      if (!user) return;
+
+      const exists = favorites.some((item) => item.id === user.id);
+
+      if (exists) {
+        setFavorites((prev) => prev.filter((item) => item.id !== user.id));
+        pushToast(`${user.name} saiu dos favoritos.`, "info");
+      } else {
+        setFavorites((prev) => [{ ...user, savedAt: Date.now() }, ...prev]);
+        pushToast(`${user.name} salvo nos favoritos.`, "success");
+      }
+    },
+    [favorites, pushToast],
+  );
+
+  const clearSearch = useCallback(() => {
+    setResults([]);
+    setMeta(null);
+    setFilter("");
+    setInput("");
+    setTab("results");
+    textareaRef.current?.focus();
+  }, []);
+
+  const replayHistory = useCallback(
+    (entry: HistoryEntry) => {
+      const joined = entry.terms.join(", ");
+      setInput(joined);
+      void runSearch(joined);
+    },
+    [runSearch],
+  );
+
+  const removeHistory = useCallback((id: string) => {
+    setHistory((prev) => prev.filter((entry) => entry.id !== id));
+  }, []);
+
+  const clearHistory = useCallback(() => {
+    setHistory([]);
+    pushToast("Histórico apagado.", "info");
+  }, [pushToast]);
+
+  /* ---------------------------------------------------------------- */
+  /* Tema, atalhos e menu                                              */
+  /* ---------------------------------------------------------------- */
+  const toggleTheme = useCallback(() => {
+    const next: Theme = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem(KEYS.theme, next);
+    } catch {
+      /* ignora */
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      const typing =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        event.preventDefault();
+        void runSearch();
+        return;
+      }
+
+      if (event.key === "/" && !typing) {
+        event.preventDefault();
+        textareaRef.current?.focus();
+      }
+
+      if (event.key === "Escape") {
+        setExportOpen(false);
+        setHowOpen(false);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [runSearch]);
+
+  useEffect(() => {
+    if (!exportOpen) return;
+
+    function handlePointerDown(event: MouseEvent) {
+      if (exportRef.current && !exportRef.current.contains(event.target as Node)) {
+        setExportOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handlePointerDown);
+    return () => document.removeEventListener("mousedown", handlePointerDown);
+  }, [exportOpen]);
+
+  /* ---------------------------------------------------------------- */
+  /* Derivados                                                         */
+  /* ---------------------------------------------------------------- */
+  const foundUsers = useMemo(
+    () =>
+      results
+        .filter((item) => item.status === "found" && item.user)
+        .map((item) => item.user!),
+    [results],
+  );
+
+  const foundCount = foundUsers.length;
+  const missingCount = results.filter((item) => item.status !== "found").length;
+
+  const visibleResults = useMemo(() => {
+    const needle = filter.trim().toLowerCase();
+    if (!needle) return results;
+    return results.filter((item) => {
+      const user = item.user;
+      return (
+        item.query.toLowerCase().includes(needle) ||
+        user?.name.toLowerCase().includes(needle) ||
+        user?.displayName.toLowerCase().includes(needle) ||
+        String(user?.id ?? "").includes(needle)
+      );
+    });
+  }, [filter, results]);
+
+  const exportCsv = useCallback(() => {
+    if (foundUsers.length === 0) return;
+    const rows = [
+      ["username", "display_name", "user_id", "profile_url", "created_at"],
+      ...foundUsers.map((user) => [
+        user.name,
+        user.displayName,
+        user.id,
+        user.profileUrl,
+        user.created ?? "",
+      ]),
+    ];
+    const csv =
+      "\uFEFF" + rows.map((row) => row.map(csvEscape).join(",")).join("\r\n");
+    downloadFile(`roblox-ids-${todayStamp()}.csv`, csv, "text/csv");
+    pushToast(`CSV com ${foundCount} ${foundCount === 1 ? "conta" : "contas"} exportado.`);
+    setExportOpen(false);
+  }, [foundCount, foundUsers, pushToast]);
+
+  const exportJson = useCallback(() => {
+    if (foundUsers.length === 0) return;
+    downloadFile(
+      `roblox-ids-${todayStamp()}.json`,
+      JSON.stringify(foundUsers, null, 2),
+      "application/json",
+    );
+    pushToast("JSON exportado.", "success");
+    setExportOpen(false);
+  }, [foundUsers, pushToast]);
+
+  const exportTxt = useCallback(() => {
+    if (foundUsers.length === 0) return;
+    downloadFile(
+      `roblox-ids-${todayStamp()}.txt`,
+      foundUsers.map((user) => user.id).join("\n"),
+      "text/plain",
+    );
+    pushToast("Lista de IDs exportada.", "success");
+    setExportOpen(false);
+  }, [foundUsers, pushToast]);
+
+  const copyAllIds = useCallback(() => {
+    if (foundUsers.length === 0) return;
+    void handleCopy(
+      foundUsers.map((user) => user.id).join("\n"),
+      foundCount === 1 ? "ID copiado." : `${foundCount} IDs copiados.`,
+    );
+  }, [foundCount, foundUsers, handleCopy]);
+
+  const tabItems: Array<{ id: TabId; label: string; icon: ReactNode; count: number }> = [
+    { id: "results", label: "Resultados", icon: <UsersIcon size={15} />, count: results.length },
+    { id: "favorites", label: "Favoritos", icon: <StarIcon size={15} />, count: favorites.length },
+    { id: "history", label: "Histórico", icon: <HistoryIcon size={15} />, count: history.length },
+  ];
+
+  /* ---------------------------------------------------------------- */
+  /* Render                                                            */
+  /* ---------------------------------------------------------------- */
+  return (
+    <div className="app-shell">
+      <div className="aurora" aria-hidden="true">
+        <span className="aurora-blob aurora-a" />
+        <span className="aurora-blob aurora-b" />
+        <span className="aurora-blob aurora-c" />
+        <span className="grid-overlay" />
+      </div>
+
+      <header className="site-header">
+        <a className="brand" href="#top" aria-label="Roblox ID Finder — início">
+          <span className="brand-mark" aria-hidden="true">
+            <SparkleIcon size={19} />
+          </span>
+          <span className="brand-word">
+            ID<span>Finder</span>
+          </span>
+          <span className="brand-chip">para Roblox</span>
+        </a>
+
+        <div className="header-actions">
+          <button
+            type="button"
+            className="ghost-link"
+            onClick={() => setHowOpen(true)}
+            aria-label="Como funciona"
+          >
+            <InfoIcon size={15} />
+            <span>Como funciona</span>
+          </button>
+
+          <button
+            type="button"
+            className="icon-button theme-toggle"
+            onClick={toggleTheme}
+            aria-label={theme === "dark" ? "Mudar para tema claro" : "Mudar para tema escuro"}
+            title={theme === "dark" ? "Tema claro" : "Tema escuro"}
+          >
+            <span className="theme-glyph">{theme === "dark" ? <SunIcon size={17} /> : <MoonIcon size={17} />}</span>
+          </button>
+
+          <a
+            className="icon-button hide-sm"
+            href={REPO_URL}
+            target="_blank"
+            rel="noreferrer noopener"
+            aria-label="Ver o projeto no GitHub"
+            title="GitHub"
+          >
+            <GithubIcon size={17} />
+          </a>
+        </div>
+      </header>
+
+      <main className="page" id="top">
+        <section className="hero">
+          <span className="eyebrow">
+            <span className="pulse-dot" aria-hidden="true" />
+            Grátis · sem login · busca em lote
+          </span>
+
+          <h1>
+            Encontre IDs do Roblox
+            <br />
+            <span className="grad-text">em um piscar.</span>
+          </h1>
+
+          <p className="hero-sub">
+            Cole vários nomes de usuário — ou IDs — e receba conta, avatar e data de
+            criação de cada uma. Copie, exporte e salve favoritos sem sair da página.
+          </p>
+
+          <ul className="feature-row" aria-label="Recursos">
+            <li>
+              <LayersIcon size={15} />
+              Até {MAX_TERMS} por busca
+            </li>
+            <li>
+              <CopyIcon size={15} />
+              Cópia em um clique
+            </li>
+            <li>
+              <StarIcon size={15} />
+              Favoritos e histórico
+            </li>
+          </ul>
+        </section>
+
+        <section className={`search-card ${loading ? "is-loading" : ""}`} aria-label="Buscar contas do Roblox">
+          <div className="search-label-row">
+            <label htmlFor="terms">Buscar contas do Roblox</label>
+            <span className={`term-counter ${terms.length >= MAX_TERMS ? "is-full" : ""}`}>
+              {formatCount(terms.length)}/{MAX_TERMS}
+            </span>
+          </div>
+
+          <div className="textarea-wrap">
+            <textarea
+              id="terms"
+              ref={textareaRef}
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              rows={4}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder={"Roblox, Builderman, Fl4ckk0\nou um ID por linha, ex.: 1"}
+              aria-describedby="terms-help"
+            />
+            {input ? (
+              <button
+                type="button"
+                className="clear-input"
+                onClick={() => {
+                  setInput("");
+                  textareaRef.current?.focus();
+                }}
+                aria-label="Limpar campo de busca"
+              >
+                <XIcon size={14} />
+              </button>
+            ) : null}
+          </div>
+
+          <div className="search-toolbar">
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => void runSearch()}
+              disabled={loading || terms.length === 0}
+            >
+              {loading ? <span className="spinner" aria-hidden="true" /> : <SearchIcon size={17} />}
+              <span>{loading ? "Buscando…" : "Buscar IDs"}</span>
+              {!loading && terms.length > 0 ? (
+                <kbd className="btn-kbd">Ctrl ↵</kbd>
+              ) : null}
+            </button>
+
+            <p className="search-hint" id="terms-help">
+              <span>Separe por vírgula, espaço ou linha</span>
+              <span className="hint-divider" aria-hidden="true" />
+              <span>{MAX_TERMS} nomes por vez</span>
+            </p>
+          </div>
+
+          {loading ? (
+            <div className="search-progress" aria-hidden="true">
+              <span />
+            </div>
+          ) : null}
+        </section>
+
+        {meta?.mode === "demo" ? (
+          <div className="demo-notice" role="status">
+            <span className="demo-icon" aria-hidden="true">
+              <FlaskIcon size={18} />
+            </span>
+            <p>
+              <strong>Modo demonstração.</strong> {meta.notice}
+            </p>
+          </div>
+        ) : null}
+
+        <section className="workspace" ref={resultsRef} aria-label="Resultados">
+          <div className="workspace-top">
+            <div className="tab-list" role="tablist" aria-label="Seções">
+              {tabItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === item.id}
+                  className={`tab ${tab === item.id ? "is-active" : ""}`}
+                  onClick={() => setTab(item.id)}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                  {item.count > 0 ? <em>{formatCount(item.count)}</em> : null}
+                </button>
+              ))}
+            </div>
+
+            {tab === "results" ? (
+              <div className="workspace-tools">
+                {results.length > 3 ? (
+                  <label className="filter-field">
+                    <FilterIcon size={14} />
+                    <input
+                      value={filter}
+                      onChange={(event) => setFilter(event.target.value)}
+                      placeholder="Filtrar resultados"
+                      aria-label="Filtrar resultados"
+                    />
+                    {filter ? (
+                      <button
+                        type="button"
+                        onClick={() => setFilter("")}
+                        aria-label="Limpar filtro"
+                      >
+                        <XIcon size={12} />
+                      </button>
+                    ) : null}
+                  </label>
+                ) : null}
+
+                {foundUsers.length > 0 ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={copyAllIds}
+                      aria-label="Copiar todos os IDs"
+                    >
+                      <CopyIcon size={14} />
+                      <span>Copiar IDs</span>
+                    </button>
+
+                    <div className="menu-wrap" ref={exportRef}>
+                      <button
+                        type="button"
+                        className={`btn-ghost ${exportOpen ? "is-open" : ""}`}
+                        onClick={() => setExportOpen((prev) => !prev)}
+                        aria-haspopup="menu"
+                        aria-expanded={exportOpen}
+                        aria-label="Exportar resultados"
+                      >
+                        <DownloadIcon size={14} />
+                        <span>Exportar</span>
+                        <ChevronDownIcon size={12} />
+                      </button>
+
+                      {exportOpen ? (
+                        <div className="dropdown" role="menu">
+                          <button type="button" role="menuitem" onClick={exportCsv}>
+                            <span>CSV</span>
+                            <small>Excel / Sheets</small>
+                          </button>
+                          <button type="button" role="menuitem" onClick={exportJson}>
+                            <span>JSON</span>
+                            <small>Dados completos</small>
+                          </button>
+                          <button type="button" role="menuitem" onClick={exportTxt}>
+                            <span>Lista de IDs</span>
+                            <small>Um por linha</small>
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  </>
+                ) : null}
+
+                {results.length > 0 || input ? (
+                  <button
+                    type="button"
+                    className="btn-ghost is-danger"
+                    onClick={clearSearch}
+                    aria-label="Limpar busca"
+                  >
+                    <TrashIcon size={14} />
+                    <span>Limpar</span>
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
+          <div className={`workspace-panel ${tab === "results" ? "is-results" : ""}`}>
+            {tab === "results" ? (
+              <>
+                {meta ? (
+                  <div className="result-summary">
+                    <span className="summary-stat is-found">
+                      <CheckIcon size={12} />
+                      {formatCount(foundCount)} {foundCount === 1 ? "encontrado" : "encontrados"}
+                    </span>
+                    {missingCount > 0 ? (
+                      <span className="summary-stat is-missing">
+                        <CircleSlashIcon size={12} />
+                        {formatCount(missingCount)} não {missingCount === 1 ? "encontrado" : "encontrados"}
+                      </span>
+                    ) : null}
+                    <span className="summary-stat is-time">
+                      <ZapIcon size={12} />
+                      {formatCount(meta.tookMs)} ms
+                    </span>
+                    <span className="summary-mode">
+                      {meta.mode === "demo" ? "dados de demonstração" : "API oficial do Roblox"}
+                    </span>
+                  </div>
+                ) : null}
+
+                {loading ? (
+                  <div className="skeleton-list" aria-busy="true" aria-label="Buscando contas">
+                    {Array.from({ length: pendingCount }).map((_, index) => (
+                      <div
+                        className="skeleton-row"
+                        key={index}
+                        style={{ "--index": index } as CSSProperties}
+                      >
+                        <span className="skeleton-avatar" />
+                        <div className="skeleton-lines">
+                          <span />
+                          <span />
+                        </div>
+                        <span className="skeleton-action" />
+                      </div>
+                    ))}
+                    <p className="skeleton-caption">
+                      <span className="spinner is-small" aria-hidden="true" />
+                      Consultando a API pública do Roblox…
+                    </p>
+                  </div>
+                ) : results.length === 0 ? (
+                  <div className="empty-state">
+                    <div className="empty-art" aria-hidden="true">
+                      <span className="orbit orbit-a" />
+                      <span className="orbit orbit-b" />
+                      <span className="empty-avatar">
+                        <UsersIcon size={20} />
+                      </span>
+                      <span className="empty-chip">3042556495</span>
+                      <span className="empty-spark empty-spark-a">
+                        <SparkleIcon size={15} />
+                      </span>
+                      <span className="empty-spark empty-spark-b">
+                        <ZapIcon size={13} />
+                      </span>
+                    </div>
+                    <h2>Pronto quando você estiver</h2>
+                    <p>
+                      Cole um ou vários nomes de usuário (ou IDs) para começar. Cada
+                      resultado vem com avatar, data de criação e cópia instantânea.
+                    </p>
+                    <div className="empty-samples">
+                      <span>Tente:</span>
+                      {SAMPLES.map((sample) => (
+                        <button
+                          key={sample}
+                          type="button"
+                          className="sample-chip"
+                          onClick={() => void runSearch(sample)}
+                        >
+                          {sample}
+                          <ArrowUpRightIcon size={11} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : visibleResults.length === 0 ? (
+                  <div className="no-match">
+                    <FilterIcon size={18} />
+                    <p>Nada encontrado para “{filter}”.</p>
+                    <button type="button" className="link-button" onClick={() => setFilter("")}>
+                      Limpar filtro
+                    </button>
+                  </div>
+                ) : (
+                  <ul className="result-list" aria-live="polite">
+                    {visibleResults.map((result, index) => (
+                      <ResultCard
+                        key={`${result.query}-${result.user?.id ?? result.status}`}
+                        result={result}
+                        index={index}
+                        favorite={
+                          !!result.user &&
+                          favorites.some((favorite) => favorite.id === result.user?.id)
+                        }
+                        onCopy={handleCopy}
+                        onToggleFavorite={toggleFavorite}
+                        onRetry={(term) => void retryTerm(term)}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </>
+            ) : null}
+
+            {tab === "favorites" ? (
+              favorites.length === 0 ? (
+                <div className="empty-state is-compact">
+                  <div className="empty-art is-small" aria-hidden="true">
+                    <span className="orbit orbit-a" />
+                    <span className="empty-star">
+                      <StarIcon size={18} />
+                    </span>
+                  </div>
+                  <h2>Nenhum favorito ainda</h2>
+                  <p>Toque na estrela de qualquer resultado para guardar a conta aqui.</p>
+                  <button type="button" className="link-button" onClick={() => setTab("results")}>
+                    Ver resultados
+                    <ArrowUpRightIcon size={13} />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <ul className="result-list">
+                    {favorites.map((favorite, index) => (
+                      <ResultCard
+                        key={favorite.id}
+                        result={{
+                          query: favorite.name,
+                          status: "found",
+                          user: favorite,
+                        }}
+                        index={index}
+                        favorite
+                        onCopy={handleCopy}
+                        onToggleFavorite={toggleFavorite}
+                        onRetry={(term) => void retryTerm(term)}
+                      />
+                    ))}
+                  </ul>
+                  <div className="panel-footer">
+                    <span>{favorites.length} {favorites.length === 1 ? "conta salva" : "contas salvas"} neste navegador</span>
+                    <button
+                      type="button"
+                      className="link-button is-danger"
+                      onClick={() => {
+                        setFavorites([]);
+                        pushToast("Favoritos limpos.", "info");
+                      }}
+                    >
+                      <TrashIcon size={13} />
+                      Limpar favoritos
+                    </button>
+                  </div>
+                </>
+              )
+            ) : null}
+
+            {tab === "history" ? (
+              history.length === 0 ? (
+                <div className="empty-state is-compact">
+                  <div className="empty-art is-small" aria-hidden="true">
+                    <span className="orbit orbit-a" />
+                    <span className="empty-star">
+                      <HistoryIcon size={18} />
+                    </span>
+                  </div>
+                  <h2>Seu histórico aparece aqui</h2>
+                  <p>As últimas buscas ficam salvas neste navegador — sem conta, sem servidor.</p>
+                </div>
+              ) : (
+                <>
+                  <div className="history-list">
+                    {history.map((entry) => (
+                      <div className="history-row" key={entry.id}>
+                        <span className="history-icon" aria-hidden="true">
+                          <HistoryIcon size={15} />
+                        </span>
+
+                        <div className="history-body">
+                          <p className="history-terms">{entry.terms.join(", ")}</p>
+                          <span className="history-meta">
+                            {entry.total} {entry.total === 1 ? "termo" : "termos"} ·{" "}
+                            {entry.found} {entry.found === 1 ? "encontrado" : "encontrados"} ·{" "}
+                            {formatRelative(entry.at)}
+                          </span>
+                        </div>
+
+                        <div className="history-actions">
+                          <button
+                            type="button"
+                            className="btn-secondary is-compact"
+                            onClick={() => replayHistory(entry)}
+                          >
+                            <RefreshIcon size={13} />
+                            <span>Buscar de novo</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-button"
+                            onClick={() => removeHistory(entry.id)}
+                            aria-label={`Remover busca "${entry.terms.join(", ")}" do histórico`}
+                          >
+                            <XIcon size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="panel-footer">
+                    <span>Somente neste navegador</span>
+                    <button type="button" className="link-button is-danger" onClick={clearHistory}>
+                      <TrashIcon size={13} />
+                      Limpar histórico
+                    </button>
+                  </div>
+                </>
+              )
+            ) : null}
+          </div>
+        </section>
+
+        <div className="shortcut-bar" aria-label="Atalhos de teclado">
+          <span>
+            <kbd>/</kbd> focar busca
+          </span>
+          <span>
+            <kbd>Ctrl</kbd>
+            <kbd>↵</kbd> buscar
+          </span>
+          <span>
+            <kbd>Esc</kbd> fechar menus
+          </span>
+          <span className="shortcut-note">
+            <ShieldIcon size={13} /> dados direto da API pública do Roblox
+          </span>
+        </div>
+      </main>
+
+      <footer className="site-footer">
+        <div className="footer-brand">
+          <span className="brand-mark is-small" aria-hidden="true">
+            <SparkleIcon size={15} />
+          </span>
+          <div>
+            <strong>IDFinder</strong>
+            <p>Feito para a comunidade brasileira de Roblox.</p>
+          </div>
+        </div>
+
+        <div className="footer-links">
+          <a href="https://users.roblox.com/docs" target="_blank" rel="noreferrer noopener">
+            API do Roblox
+            <ExternalIcon size={12} />
+          </a>
+          <a href={REPO_URL} target="_blank" rel="noreferrer noopener">
+            GitHub
+            <GithubIcon size={13} />
+          </a>
+        </div>
+
+        <p className="footer-disclaimer">
+          Não afiliado à Roblox Corporation. Todos os avatares e nomes pertencem aos
+          seus respectivos donos.
+        </p>
+      </footer>
+
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
+
+      {howOpen ? (
+        <div
+          className="modal-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setHowOpen(false);
+          }}
+        >
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="how-title">
+            <div className="modal-head">
+              <div>
+                <span className="eyebrow is-small">Guia rápido</span>
+                <h2 id="how-title">Como funciona</h2>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setHowOpen(false)}
+                aria-label="Fechar"
+              >
+                <XIcon size={16} />
+              </button>
+            </div>
+
+            <ol className="how-steps">
+              <li>
+                <span className="step-num">1</span>
+                <div>
+                  <h3>Cole os nomes</h3>
+                  <p>
+                    Vírgula, espaço ou uma por linha — tanto faz. IDs numéricos também
+                    são aceitos e resolvidos direto.
+                  </p>
+                </div>
+              </li>
+              <li>
+                <span className="step-num">2</span>
+                <div>
+                  <h3>Buscamos em lote</h3>
+                  <p>
+                    A busca acontece na API pública do Roblox, em paralelo, com cache de
+                    10 minutos e novas tentativas automáticas.
+                  </p>
+                </div>
+              </li>
+              <li>
+                <span className="step-num">3</span>
+                <div>
+                  <h3>Copie e organize</h3>
+                  <p>
+                    Copie um ID, todos de uma vez, exporte em CSV/JSON ou salve contas
+                    nos favoritos — tudo fica no seu navegador.
+                  </p>
+                </div>
+              </li>
+            </ol>
+
+            <div className="modal-note">
+              <ShieldIcon size={16} />
+              <p>
+                Sem login, sem senha e sem armazenar suas buscas em servidores. O
+                histórico e os favoritos vivem apenas no seu dispositivo.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              className="btn-primary is-block"
+              onClick={() => {
+                setHowOpen(false);
+                textareaRef.current?.focus();
+              }}
+            >
+              <SearchIcon size={16} />
+              Começar a buscar
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
