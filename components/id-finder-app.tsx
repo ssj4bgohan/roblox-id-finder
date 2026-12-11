@@ -262,6 +262,7 @@ export function IdFinderApp() {
   const statsSeq = useRef(0);
   const searchSeq = useRef(0);
   const loadingRef = useRef(false);
+  const retryingRef = useRef(false);
   const autoRanRef = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const resultsRef = useRef<HTMLElement>(null);
@@ -753,7 +754,8 @@ export function IdFinderApp() {
    */
   const handleRetry = useCallback(
     async (term: string) => {
-      if (retryingTerm) return;
+      if (retryingRef.current) return;
+      retryingRef.current = true;
 
       const current = results.find((item) => item.query === term && item.status === "error");
       const delay =
@@ -767,10 +769,11 @@ export function IdFinderApp() {
         }
         await retryTerm(term);
       } finally {
+        retryingRef.current = false;
         setRetryingTerm(null);
       }
     },
-    [pushToast, results, retryingTerm, retryTerm],
+    [pushToast, results, retryTerm],
   );
 
   const shareApp = useCallback(async () => {
