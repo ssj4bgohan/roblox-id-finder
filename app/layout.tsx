@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ?? "https://roblox-id-finder-mu.vercel.app",
+    process.env.NEXT_PUBLIC_SITE_URL ?? "https://roblox-id-finder.pages.dev",
   ),
   title: "Idora — o ID de qualquer conta do Roblox, na hora",
   description:
