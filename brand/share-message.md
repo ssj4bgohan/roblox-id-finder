@@ -1,7 +1,7 @@
 # Mensagens de compartilhamento — Idora
 
 Mensagens prontas para copiar. Troque o link se o site mudar de endereço
-(`https://roblox-id-finder-mu.vercel.app`).
+(`https://roblox-id-finder.pages.dev`).
 
 ## Mensagem principal (WhatsApp)
 
@@ -11,13 +11,13 @@ Mensagens prontas para copiar. Troque o link se o site mudar de endereço
 > Dá pra copiar tudo de uma vez, exportar em CSV e salvar favoritos.
 >
 > ✨ Grátis, sem login e sem enrolação:
-> https://roblox-id-finder-mu.vercel.app
+> https://roblox-id-finder.pages.dev
 
 ## Versão curta
 
 > Descobri o *Idora*: cola o nome da conta do Roblox e ele acha o ID na hora — com avatar,
 > data de criação e exportação em CSV. Grátis e sem login 🪪✨
-> https://roblox-id-finder-mu.vercel.app
+> https://roblox-id-finder.pages.dev
 
 ## Discord
 
@@ -25,7 +25,7 @@ Mensagens prontas para copiar. Troque o link se o site mudar de endereço
 > > cola os nomes e recebe ID + avatar + data de criação
 > > copia em lote, exporta CSV e salva favoritos
 > > grátis, sem login
-> https://roblox-id-finder-mu.vercel.app
+> https://roblox-id-finder.pages.dev
 
 ## X / Twitter
 
@@ -37,7 +37,7 @@ Mensagens prontas para copiar. Troque o link se o site mudar de endereço
 > ⭐ favoritos e histórico
 > 🔓 grátis, sem login
 >
-> https://roblox-id-finder-mu.vercel.app
+> https://roblox-id-finder.pages.dev
 
 ## Status / Stories
 
