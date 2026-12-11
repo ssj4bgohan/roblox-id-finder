@@ -6,43 +6,43 @@
       "width": 780,
       "height": 56,
       "bg": "rgba(10, 13, 22, 0.42)",
-      "bgImage": "linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.027)), linear-gradient(rgba(255, 255, 255, 0.62), rgba(2",
+      "bgImage": "linear-gradient(rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.024) 48%, rgba(255, 255, 255, 0.05))",
       "position": "sticky"
     },
     "card": {
       "backdrop": "blur(24px) saturate(1.8) brightness(1.1)",
       "radius": "28px",
       "width": 740,
-      "height": 264,
+      "height": 262,
       "bg": "rgba(8, 11, 20, 0.32)",
-      "bgImage": "linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.027)), linear-gradient(rgba(255, 255, 255, 0.62), rgba(2",
+      "bgImage": "linear-gradient(rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.024) 48%, rgba(255, 255, 255, 0.05))",
       "position": "relative"
     },
     "panel": {
       "backdrop": "blur(20px) saturate(1.8) brightness(1.1)",
       "radius": "28px",
       "width": 740,
-      "height": 669,
+      "height": 667,
       "bg": "rgba(8, 11, 20, 0.24)",
-      "bgImage": "linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.027)), linear-gradient(rgba(255, 255, 255, 0.62), rgba(2",
+      "bgImage": "linear-gradient(rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.024) 48%, rgba(255, 255, 255, 0.05))",
       "position": "relative"
     },
     "tabs": {
       "backdrop": "blur(18px) saturate(1.8)",
       "radius": "999px",
-      "width": 387,
-      "height": 42,
+      "width": 385,
+      "height": 40,
       "bg": "rgba(255, 255, 255, 0.06)",
-      "bgImage": "linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03)), linear-gradient(rgba(255, 255, 255, 0.5), rgba(25",
-      "position": "static"
+      "bgImage": "linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03))",
+      "position": "relative"
     },
     "primary": {
       "backdrop": "blur(22px) saturate(2.1) brightness(1.2)",
       "radius": "999px",
       "width": 222,
       "height": 48,
-      "bg": "rgba(22, 130, 245, 0.46)",
-      "bgImage": "linear-gradient(rgba(140, 205, 255, 0.5), rgba(10, 132, 255, 0.26)), linear-gradient(rgba(255, 255, 255, 0.9), rgba(150,",
+      "bg": "rgba(22, 130, 245, 0.56)",
+      "bgImage": "linear-gradient(rgba(120, 195, 255, 0.55), rgba(10, 132, 255, 0.32))",
       "position": "static"
     },
     "chip": {
@@ -62,43 +62,43 @@
       "width": 374,
       "height": 52,
       "bg": "rgba(10, 13, 22, 0.42)",
-      "bgImage": "linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.027)), linear-gradient(rgba(255, 255, 255, 0.62), rgba(2",
+      "bgImage": "linear-gradient(rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.024) 48%, rgba(255, 255, 255, 0.05))",
       "position": "sticky"
     },
     "card": {
       "backdrop": "blur(20px) saturate(1.8) brightness(1.1)",
       "radius": "28px",
       "width": 358,
-      "height": 294,
+      "height": 292,
       "bg": "rgba(8, 11, 20, 0.32)",
-      "bgImage": "linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.027)), linear-gradient(rgba(255, 255, 255, 0.62), rgba(2",
+      "bgImage": "linear-gradient(rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.024) 48%, rgba(255, 255, 255, 0.05))",
       "position": "relative"
     },
     "panel": {
       "backdrop": "blur(18px) saturate(1.8) brightness(1.1)",
       "radius": "28px",
       "width": 358,
-      "height": 905,
+      "height": 884,
       "bg": "rgba(8, 11, 20, 0.24)",
-      "bgImage": "linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.027)), linear-gradient(rgba(255, 255, 255, 0.62), rgba(2",
+      "bgImage": "linear-gradient(rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.024) 48%, rgba(255, 255, 255, 0.05))",
       "position": "relative"
     },
     "tabs": {
       "backdrop": "blur(18px) saturate(1.8)",
       "radius": "999px",
       "width": 366,
-      "height": 58,
+      "height": 56,
       "bg": "rgba(255, 255, 255, 0.06)",
-      "bgImage": "linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03)), linear-gradient(rgba(255, 255, 255, 0.5), rgba(25",
+      "bgImage": "linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03))",
       "position": "fixed"
     },
     "primary": {
       "backdrop": "blur(16px) saturate(2) brightness(1.15)",
       "radius": "999px",
-      "width": 320,
+      "width": 322,
       "height": 48,
-      "bg": "rgba(10, 110, 220, 0.34)",
-      "bgImage": "linear-gradient(rgba(140, 205, 255, 0.5), rgba(10, 132, 255, 0.26)), linear-gradient(rgba(255, 255, 255, 0.9), rgba(150,",
+      "bg": "rgba(10, 110, 220, 0.5)",
+      "bgImage": "linear-gradient(rgba(120, 195, 255, 0.55), rgba(10, 132, 255, 0.32))",
       "position": "static"
     },
     "chip": {
