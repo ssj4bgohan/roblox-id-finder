@@ -154,6 +154,41 @@ Para testar o bundlelocalmente antes de publicar:
 npm run cf:preview   # build + wrangler dev
 ```
 
+### Erro comum: `Output directory "npx wrangler deploy" not found`
+
+Se o log do build terminar com:
+
+```text
+Error: Output directory "npx wrangler deploy" not found.
+Failed: build output directory not found
+```
+
+o projeto foi criado como **Pages**, e o comando de deploy foi colado no campo **"Diretório de saída da build"**. O Pages só publica arquivos estáticos e **não executa Workers**.
+
+Correção:
+
+1. Abandone (ou exclua) esse projeto de Pages.
+2. Crie um **Worker**: *Workers & Pages → Create → Worker → Connect to Git*.
+3. Em **Build command**, use `npm run cf:build`.
+4. Em **Deploy command**, use `npx wrangler deploy`.
+5. Não existe "Build output directory" no Workers Builds — o Wrangler usa o `wrangler.jsonc` do repositório.
+
+O log `Checking for configuration in a Wrangler configuration file (BETA)` + `pages_build_output_dir` também é assinatura do Pages. No Worker, o `wrangler.jsonc` é lido normalmente.
+
+### Caminho mais rápido (sem dashboard)
+
+Na sua máquina, com Node 22:
+
+```bash
+git clone https://github.com/ssj4bgohan/roblox-id-finder.git
+cd roblox-id-finder
+npm install
+npx wrangler login
+npm run cf:deploy
+```
+
+Isso compila com OpenNext e publica o Worker direto na sua conta.
+
 > O cache de 10 min e o rate limit vivem na memória de cada isolate do Worker. Para escala, troque por KV/Durable Objects. A Vercel continua sendo uma opção de deploy; a Cloudflare é uma alternativa.
 
 ## ⚠️ Aviso
