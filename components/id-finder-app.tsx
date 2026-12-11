@@ -25,7 +25,6 @@ import {
   RefreshIcon,
   SearchIcon,
   ShieldIcon,
-  SparkleIcon,
   StarIcon,
   TrashIcon,
   UsersIcon,
@@ -493,7 +492,7 @@ export function IdFinderApp() {
       <header className="site-header">
         <a className="brand" href="#top" aria-label="Idora — início">
           <span className="brand-mark" aria-hidden="true">
-            <SparkleIcon size={19} />
+            <img src="/logo-mark.png" alt="" width={30} height={30} decoding="async" />
           </span>
           <span className="brand-word">Idora</span>
           <span className="brand-chip">Roblox ID Finder</span>
@@ -947,7 +946,7 @@ export function IdFinderApp() {
       <footer className="site-footer">
         <div className="footer-brand">
           <span className="brand-mark is-small" aria-hidden="true">
-            <SparkleIcon size={15} />
+            <img src="/logo-mark.png" alt="" width={26} height={26} decoding="async" />
           </span>
           <div>
             <strong>Idora</strong>

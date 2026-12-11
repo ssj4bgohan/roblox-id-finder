@@ -1,5 +1,9 @@
 # Logotipo da Idora — prompt para IA
 
+> **Logotipo escolhido:** `brand/logo.webp` (1600×1600). A partir dele são gerados
+> `public/logo-mark.png`, `public/icon-192.png`, `public/icon-512.png`,
+> `public/apple-touch-icon.png`, `app/icon.png` e a arte social `public/og.png`.
+
 **Nome:** Idora
 **Uso:** ícone do app / favicon / avatar social
 **Estilo:** iOS 26 · Liquid Glass · modo escuro
