@@ -4,7 +4,6 @@ import { NotFoundSearch } from "@/components/not-found-search";
 
 export const metadata: Metadata = {
   title: "Página não encontrada — Idora",
-  robots: { index: false, follow: false },
 };
 
 export default function NotFound() {

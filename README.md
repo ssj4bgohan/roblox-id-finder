@@ -8,14 +8,16 @@ rápido e com uma interface em português no estilo iOS (Liquid Glass, modo escu
 - Aceita **até 50 nomes ou IDs** por busca (separados por espaço, vírgula, `;`, `|` ou linha).
 - Consulta a API oficial do Roblox no servidor (sem CORS e sem expor chaves).
 - Mostra avatar, nome de exibição, selo de verificado, data de criação e link do perfil.
-- Copia IDs individuais ou a lista inteira, exporta CSV e guarda histórico/favoritos no navegador.
+- Copia IDs individuais ou a lista inteira, exporta CSV, JSON ou lista e guarda histórico/favoritos no navegador.
+- **Links compartilháveis**: toda busca atualiza a URL (`?user=nome` ou `?users=nome1,nome2`) e o link abre já com a busca feita.
+- **Página 404 própria**, em português, com busca rápida e atalho de volta; `robots.txt` e `sitemap.xml` incluídos.
 
 ## Stack
 
 | Camada    | Tecnologia                                  |
 | --------- | ------------------------------------------- |
 | Front-end | Next.js 16 (App Router) + React 19           |
-| Estilo    | iOS 26 Liquid Glass (blur + refração SVG), só modo escuro, SF do sistema |
+| Estilo    | iOS 26 Liquid Glass (vidro escuro + blur), só modo escuro, SF do sistema |
 | API       | `lib/roblox.ts` (fetch + cache em memória)   |
 | Deploy    | Cloudflare Pages **ou** Cloudflare Workers   |
 

@@ -25,7 +25,6 @@ export const metadata: Metadata = {
     follow: true,
     googleBot: { index: true, follow: true },
   },
-  alternates: { canonical: "/" },
   icons: {
     icon: [{ url: "/icon.png", type: "image/png" }],
     apple: "/apple-touch-icon.png",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { pixelAvatar } from "@/lib/avatar";
 import type { RobloxUser } from "@/lib/types";
 
@@ -18,7 +18,13 @@ function getInitials(name: string): string {
 export function UserAvatar({ user, size = 56, className = "" }: UserAvatarProps) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
+  const imgRef = useRef<HTMLImageElement>(null);
   const source = user.avatar && !failed ? user.avatar : pixelAvatar(user.id);
+
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img?.complete && img.naturalWidth > 0) setLoaded(true);
+  }, [source]);
 
   return (
     <span
@@ -37,6 +43,7 @@ export function UserAvatar({ user, size = 56, className = "" }: UserAvatarProps)
 
       <img
         key={source}
+        ref={imgRef}
         src={source}
         alt={`Avatar de ${user.name}`}
         width={size}
