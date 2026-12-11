@@ -228,60 +228,53 @@ img {
 .dropdown {
   position: relative;
   isolation: isolate;
-  border: 1px solid transparent;
+  border: 0;
   background-color: var(--glass-tint);
-  background-image:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.028)),
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.62),
-      rgba(255, 255, 255, 0.14) 30%,
-      rgba(255, 255, 255, 0.05) 70%,
-      rgba(255, 255, 255, 0.18)
-    );
-  background-origin: padding-box, border-box;
-  background-clip: padding-box, border-box;
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.09),
+    rgba(255, 255, 255, 0.025) 48%,
+    rgba(255, 255, 255, 0.05)
+  );
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat))
     brightness(var(--glass-bright));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat))
     brightness(var(--glass-bright));
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
     var(--shadow-card);
 }
 
-/* Refração nas bordas: cor deslocada por feDisplacementMap */
+/* Rim light: borda de 1px em gradiente (mascarada para não lavar o vidro) */
 .site-header::before,
 .search-card::before,
 .workspace-panel::before,
-.modal::before {
+.tab-list::before,
+.modal::before,
+.dropdown::before,
+.toast::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 0;
+  padding: 1px;
   border-radius: inherit;
   pointer-events: none;
-  opacity: 0.32;
-  background: conic-gradient(
-    from 200deg at 50% -20%,
-    rgba(10, 132, 255, 0.6),
-    rgba(94, 92, 230, 0.55),
-    rgba(191, 90, 242, 0.4),
-    rgba(48, 209, 88, 0.3),
-    rgba(10, 132, 255, 0.6)
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.62),
+    rgba(255, 255, 255, 0.16) 28%,
+    rgba(255, 255, 255, 0.06) 68%,
+    rgba(255, 255, 255, 0.2)
   );
-  filter: url("#liquid-refraction");
-  mix-blend-mode: screen;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
 }
 
-.workspace-panel::before,
-.modal::before {
-  inset: 0 0 auto 0;
-  height: 62%;
-}
-
-/* Specular highlight (brilho no topo interno) */
+/* Specular highlight + refração (feDisplacementMap) */
 .site-header::after,
 .search-card::after,
 .workspace-panel::after,
@@ -293,16 +286,29 @@ img {
   border-radius: inherit;
   pointer-events: none;
   background:
-    radial-gradient(120% 70% at 50% -18%, rgba(255, 255, 255, 0.22), transparent 62%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 22%);
+    radial-gradient(120% 70% at 50% -18%, rgba(255, 255, 255, 0.18), transparent 58%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14), transparent 24%),
+    conic-gradient(
+      from 200deg at 50% -20%,
+      rgba(10, 132, 255, 0.5),
+      rgba(94, 92, 230, 0.45),
+      rgba(191, 90, 242, 0.32),
+      rgba(48, 209, 88, 0.22),
+      rgba(10, 132, 255, 0.5)
+    );
+  filter: url("#liquid-refraction");
   mix-blend-mode: screen;
+  opacity: 0.66;
 }
 
 /* Conteúdo sempre acima das camadas de vidro */
 .site-header > *,
 .search-card > *,
 .workspace-panel > *,
-.modal > * {
+.modal > *,
+.tab-list > *,
+.dropdown > *,
+.toast > * {
   position: relative;
   z-index: 1;
 }
@@ -740,19 +746,14 @@ kbd {
   gap: 8px;
   height: 48px;
   padding: 0 24px;
-  border: 1px solid transparent;
+  border: 1px solid rgba(168, 214, 255, 0.55);
   border-radius: 999px;
-  background-color: rgba(10, 110, 220, 0.34);
-  background-image:
-    linear-gradient(180deg, rgba(140, 205, 255, 0.5), rgba(10, 132, 255, 0.26)),
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.9),
-      rgba(150, 210, 255, 0.45) 45%,
-      rgba(90, 170, 255, 0.5)
-    );
-  background-origin: padding-box, border-box;
-  background-clip: padding-box, border-box;
+  background-color: rgba(10, 110, 220, 0.5);
+  background-image: linear-gradient(
+    180deg,
+    rgba(120, 195, 255, 0.55),
+    rgba(10, 132, 255, 0.32)
+  );
   -webkit-backdrop-filter: blur(16px) saturate(200%) brightness(1.15);
   backdrop-filter: blur(16px) saturate(200%) brightness(1.15);
   box-shadow:
@@ -767,7 +768,8 @@ kbd {
 }
 
 .btn-primary:hover {
-  background-color: rgba(22, 130, 245, 0.46);
+  border-color: rgba(200, 232, 255, 0.78);
+  background-color: rgba(22, 130, 245, 0.56);
   -webkit-backdrop-filter: blur(22px) saturate(210%) brightness(1.2);
   backdrop-filter: blur(22px) saturate(210%) brightness(1.2);
   box-shadow:
@@ -781,6 +783,7 @@ kbd {
 }
 
 .btn-primary:disabled {
+  border-color: rgba(255, 255, 255, 0.12);
   background-color: rgba(120, 120, 130, 0.18);
   background-image: linear-gradient(
     180deg,
@@ -911,22 +914,19 @@ kbd {
 }
 
 .tab-list {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   gap: 3px;
   padding: 3px;
+  border: 0;
   border-radius: 999px;
-  border: 1px solid transparent;
   background-color: rgba(255, 255, 255, 0.06);
-  background-image:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03)),
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.5),
-      rgba(255, 255, 255, 0.12) 55%,
-      rgba(255, 255, 255, 0.24)
-    );
-  background-origin: padding-box, border-box;
-  background-clip: padding-box, border-box;
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.12),
+    rgba(255, 255, 255, 0.03)
+  );
   -webkit-backdrop-filter: blur(18px) saturate(180%);
   backdrop-filter: blur(18px) saturate(180%);
   box-shadow:
@@ -2196,10 +2196,10 @@ kbd {
     background-image: none;
   }
 
-  .site-header::before,
-  .search-card::before,
-  .workspace-panel::before,
-  .modal::before {
+  .site-header::after,
+  .search-card::after,
+  .workspace-panel::after,
+  .modal::after {
     display: none;
   }
 }
