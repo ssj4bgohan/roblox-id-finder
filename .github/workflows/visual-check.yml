@@ -1,0 +1,203 @@
+name: visual-check
+
+on:
+  push:
+    branches: [arena/5c50da4c-roblox-id-finder]
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install deps + build
+        run: |
+          npm install --no-audit --no-fund
+          npm run build:pages
+
+      - name: Playwright
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1.49.0
+          npx playwright install --with-deps chromium
+
+      - name: Server
+        run: |
+          npx --yes serve@14 out -l 8080 --no-clipboard > /tmp/serve.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/ > /dev/null && break; sleep 1; done
+          curl -s -o /dev/null -w "server %{http_code}\n" http://127.0.0.1:8080/
+
+      - name: Screenshots + checks
+        run: |
+          mkdir -p shots
+          cat > check.cjs <<'EOF'
+          const { chromium } = require("playwright");
+          const fs = require("fs");
+          const assert = require("assert");
+
+          const BASE = "http://127.0.0.1:8080";
+          const avatar = "data:image/svg+xml;utf8," + encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0A84FF"/><stop offset="1" stop-color="#5E5CE6"/></linearGradient></defs><rect width="120" height="120" fill="url(#g)"/><circle cx="60" cy="46" r="22" fill="#fff" opacity=".85"/><rect x="24" y="78" width="72" height="34" rx="17" fill="#fff" opacity=".85"/></svg>'
+          );
+
+          const user = (id, name, extra = {}) => ({
+            id, name, displayName: name, verified: id === 1,
+            created: "2009-04-21T18:22:11.4Z",
+            description: "Conta de teste para conferir o layout.",
+            avatar,
+            profileUrl: `https://www.roblox.com/users/${id}/profile`,
+            ...extra,
+          });
+
+          const payload = {
+            mode: "live",
+            tookMs: 412,
+            results: [
+              { query: "Roblox", status: "found", user: user(1, "Roblox") },
+              { query: "Builderman", status: "found", user: user(156, "Builderman") },
+              { query: "Fl4ckk0", status: "found", user: user(24104321, "Fl4ckk0") },
+              { query: "nightmare", status: "found", user: user(901233012, "nightmare_on_admin") },
+              { query: "ninguem_aqui", status: "not_found" },
+            ],
+          };
+
+          (async () => {
+            const browser = await chromium.launch();
+            const out = { errors: [] };
+
+            const ctx = await browser.newContext({
+              viewport: { width: 1440, height: 1000 },
+              acceptDownloads: true,
+              permissions: ["clipboard-read", "clipboard-write"],
+            });
+            const page = await ctx.newPage();
+            page.on("pageerror", (e) => out.errors.push(String(e)));
+            await page.route("**/api/lookup", (r) => r.fulfill({ json: payload }));
+
+            await page.goto(BASE, { waitUntil: "networkidle" });
+            await page.waitForTimeout(700);
+            await page.screenshot({ path: "shots/desktop-top.png" });
+
+            await page.fill("#terms", "Roblox\nBuilderman\nFl4ckk0\nnightmare\nninguem_aqui");
+            await page.getByRole("button", { name: "Buscar IDs" }).click();
+            await page.waitForSelector(".result-card");
+            await page.waitForTimeout(500);
+            out.urlAfterSearch = page.url();
+            assert(
+              out.urlAfterSearch.includes("user="),
+              "URL sem parâmetro de usuário: " + out.urlAfterSearch,
+            );
+            await page.screenshot({ path: "shots/desktop-results.png" });
+
+            await page.locator(".result-card .icon-button.star").first().click();
+            await page.getByRole("tab", { name: /Favoritos/ }).click();
+            await page.waitForTimeout(300);
+            out.favorites = await page.locator(".result-card").count();
+            assert(out.favorites >= 1, "favoritos vazios");
+            await page.screenshot({ path: "shots/desktop-favorites.png" });
+
+            await page.getByRole("tab", { name: /Histórico/ }).click();
+            await page.waitForTimeout(300);
+            out.history = await page.locator(".history-row").count();
+            assert(out.history >= 1, "histórico vazio");
+            await page.screenshot({ path: "shots/desktop-history.png" });
+
+            await page.getByRole("tab", { name: /Resultados/ }).click();
+            await page.waitForTimeout(200);
+            await page.bringToFront();
+            await page.locator(".btn-copy").first().click();
+            out.clipboard = await page.evaluate(() => navigator.clipboard.readText());
+            assert(/^\d+$/.test(out.clipboard.trim()), "cópia sem ID: " + out.clipboard);
+
+            out.downloads = [];
+            for (const label of ["CSV", "JSON", "Lista de IDs"]) {
+              await page.getByRole("button", { name: "Exportar resultados" }).click();
+              const [download] = await Promise.all([
+                page.waitForEvent("download"),
+                page.getByRole("menuitem", { name: new RegExp(label) }).click(),
+              ]);
+              out.downloads.push(download.suggestedFilename());
+            }
+            assert(out.downloads.length === 3, "exportações não baixaram");
+
+            await page.getByRole("button", { name: "Compartilhar o Idora" }).click();
+            await page.waitForTimeout(350);
+            out.share = await page.evaluate(() => navigator.clipboard.readText());
+            assert(out.share.includes("no Idora"), "texto de compartilhar sem nome: " + out.share);
+            assert(out.share.includes("http"), "texto de compartilhar sem link: " + out.share);
+            await page.screenshot({ path: "shots/desktop-toast.png" });
+
+            await page.getByRole("button", { name: "Como funciona" }).click();
+            await page.waitForTimeout(400);
+            assert(await page.locator(".modal").isVisible(), "modal não abriu");
+            await page.screenshot({ path: "shots/desktop-modal.png" });
+            await page.keyboard.press("Escape");
+
+            await page.goto(BASE + "/pagina-inexistente", { waitUntil: "networkidle" });
+            await page.waitForSelector(".nf-card");
+            out.notFoundTitle = await page.locator(".nf-card h1").innerText();
+            assert(out.notFoundTitle.includes("Essa página não existe"), "404 sem título");
+            await page.screenshot({ path: "shots/desktop-404.png" });
+            await page.fill(".nf-search input", "Builderman");
+            await page.locator(".nf-search button").click();
+            await page.waitForURL(/\/\?user=Builderman/);
+            await page.waitForSelector(".result-card");
+            out.autoSearch = await page.inputValue("#terms");
+            assert(out.autoSearch.includes("Builderman"), "auto busca não preencheu");
+            await page.screenshot({ path: "shots/desktop-autosearch.png" });
+
+            const mctx = await browser.newContext({
+              viewport: { width: 390, height: 844 },
+              deviceScaleFactor: 2,
+              isMobile: true,
+              hasTouch: true,
+              permissions: ["clipboard-read", "clipboard-write"],
+            });
+            const m = await mctx.newPage();
+            m.on("pageerror", (e) => out.errors.push("mobile: " + String(e)));
+            await m.route("**/api/lookup", (r) => r.fulfill({ json: payload }));
+            await m.goto(BASE, { waitUntil: "networkidle" });
+            await m.waitForTimeout(700);
+            await m.screenshot({ path: "shots/mobile-top.png" });
+
+            await m.fill("#terms", "Roblox\nBuilderman\nFl4ckk0\nnightmare\nninguem_aqui");
+            await m.getByRole("button", { name: "Buscar IDs" }).click();
+            await m.waitForSelector(".result-card");
+            await m.waitForTimeout(600);
+            await m.screenshot({ path: "shots/mobile-results.png" });
+
+            await m.getByRole("button", { name: "Copiar ID 1" }).first().click();
+            await m.waitForTimeout(400);
+            await m.screenshot({ path: "shots/mobile-toast.png" });
+
+            await m.getByRole("button", { name: "Como funciona" }).click();
+            await m.waitForTimeout(500);
+            await m.screenshot({ path: "shots/mobile-modal.png" });
+            await m.keyboard.press("Escape");
+
+            await m.goto(BASE + "/pagina-inexistente", { waitUntil: "networkidle" });
+            await m.waitForSelector(".nf-card");
+            await m.screenshot({ path: "shots/mobile-404.png" });
+
+            fs.writeFileSync("shots/result.json", JSON.stringify(out, null, 2));
+            console.log(JSON.stringify(out, null, 2));
+            await browser.close();
+          })();
+          EOF
+          NODE_PATH="$PWD/node_modules" node check.cjs 2>&1 | tee shots/log.txt
+
+      - name: Publish shots
+        if: always()
+        run: |
+          git config user.name "visual-bot"
+          git config user.email "visual-bot@users.noreply.github.com"
+          git add -f shots
+          git commit -m "chore: screenshots idora [skip ci]" || echo "nada para commitar"
+          git push || echo "push falhou"
