@@ -168,6 +168,16 @@ export function GithubIcon(props: IconProps) {
   );
 }
 
+export function ShareIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M12 3v12" />
+      <path d="m8 6.5 4-3.5 4 3.5" />
+      <path d="M5 11.5V18a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-6.5" />
+    </svg>
+  );
+}
+
 export function DiscordIcon(props: IconProps) {
   const { size = 18, ...rest } = props;
   return (
