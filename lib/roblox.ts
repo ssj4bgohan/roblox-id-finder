@@ -682,8 +682,13 @@ export async function lookupDetails(ids: number[]): Promise<{
   let rateLimited = false;
   let retryAfterMs = notGranted.length > 0 ? Math.max(0, detailResetAt - Date.now()) : 0;
 
-  await mapLimit(batch, 5, async (id) => {
-    if (rateLimited) return;
+  // Uma por vez, com 250ms de intervalo: o Roblox também limita rajadas.
+  // 30 GETs levam ~8s, bem abaixo do limite de 30s da Function.
+  let fetched = 0;
+  for (const id of batch) {
+    if (rateLimited) break;
+    if (fetched > 0) await sleep(250);
+    fetched += 1;
 
     try {
       const detail = await fetchUserDetail(id, 0);
@@ -698,7 +703,7 @@ export async function lookupDetails(ids: number[]): Promise<{
       if (error instanceof UpstreamError && error.status === 404) {
         resolved.add(id);
         await cacheWrite(`detail/${id}`, { created: null });
-        return;
+        continue;
       }
 
       if (error instanceof UpstreamError && error.status === 429) {
@@ -706,12 +711,12 @@ export async function lookupDetails(ids: number[]): Promise<{
         detailBudget = 0;
         detailResetAt = Date.now() + DETAIL_WINDOW;
         retryAfterMs = DETAIL_WINDOW;
-        return;
+        break;
       }
 
       // Erro transitório: fica em `remaining` para a próxima passada.
     }
-  });
+  }
 
   const remaining = unique.filter(
     (id) => !resolved.has(id) && !details[id],
