@@ -148,8 +148,9 @@ Resposta:
 
 ## Marca
 
-O nome do site é **Idora** (de “ID” + sufixo de app). A marca no cabeçalho, o ícone
-e as cores vivem em `app/icon.svg` e `app/globals.css`.
+O nome do site é **Idora** (de “ID” + sufixo de app). O logotipo final está em
+`brand/logo.webp`, com os recortes em `public/` (`logo-mark.png`, `icon-192.png`,
+`icon-512.png`, `apple-touch-icon.png`) e o ícone do Next em `app/icon.png`.
 
 Para gerar um logotipo com uma IA, use o prompt pronto em
 [`brand/logo-prompt.md`](brand/logo-prompt.md).

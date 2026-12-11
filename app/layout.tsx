@@ -2,6 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ?? "https://roblox-id-finder-mu.vercel.app",
+  ),
   title: "Idora — encontre IDs do Roblox na hora",
   description:
     "Busque o ID de qualquer conta do Roblox a partir do nome de usuário. Avatar, data de criação, cópia em um clique, exportação CSV/JSON, favoritos e histórico — grátis e sem login.",
@@ -18,7 +21,7 @@ export const metadata: Metadata = {
   authors: [{ name: "Gohan" }],
   manifest: "/manifest.webmanifest",
   icons: {
-    icon: "/icon.svg",
+    icon: [{ url: "/icon.png", type: "image/png" }],
     apple: "/apple-touch-icon.png",
   },
   openGraph: {
@@ -28,12 +31,21 @@ export const metadata: Metadata = {
     type: "website",
     locale: "pt_BR",
     siteName: "Idora",
+    images: [
+      {
+        url: "/og.png",
+        width: 1200,
+        height: 630,
+        alt: "Idora — encontre o ID de qualquer conta do Roblox",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "Idora — encontre IDs do Roblox na hora",
     description:
       "Busca em lote, cópia instantânea, exportação e favoritos. Grátis, sem login.",
+    images: ["/og.png"],
   },
   appleWebApp: {
     capable: true,
