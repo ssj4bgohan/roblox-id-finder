@@ -1,12 +1,37 @@
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
-function cookieFrom(response: Response): string {
-  const raw = response.headers.get("set-cookie") ?? "";
-  return raw
-    .split(/,(?=\s*[^;=]+=)/)
-    .map((part) => part.split(";")[0].trim())
-    .filter(Boolean)
-    .join("; ");
+const ACTIONS = [
+  "EditProfile", "QrCode", "Chat", "JoinExperience", "Block", "Unblock", "AddFriend",
+  "Unfriend", "AcceptFriendRequest", "PendingFriendRequest", "IgnoreFriendRequest",
+  "CannotAddFriend", "AcceptOffNetworkFriendRequest", "AddFriendFromContacts",
+  "AddFriendFromContactsSent", "Follow", "Unfollow", "EditAlias", "Report",
+  "JoinCommunity", "CancelJoinCommunityRequest", "ViewCommunity", "ViewFullProfile",
+  "CopyLink", "LeaveCommunity", "MakePrimaryCommunity", "RemovePrimaryCommunity",
+  "ShareProfile", "ConfigureCommunity", "ClaimCommunityOwnership",
+  "ChangeCommunityOwner", "ViewInventory", "ViewFavorites", "TradeItems",
+  "LogInToAddConnection", "SignUpToAddConnection", "ImpersonateUser", "EditAvatar",
+  "FollowUser", "UnfollowUser",
+];
+
+async function getProfile(id: number, components: unknown[], extra: Record<string, unknown> = {}) {
+  const response = await fetch("https://apis.roblox.com/profile-platform-api/v1/profiles/get", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "user-agent": UA,
+      origin: "https://www.roblox.com",
+      referer: `https://www.roblox.com/users/${id}/profile`,
+    },
+    body: JSON.stringify({
+      profileId: String(id),
+      profileType: "User",
+      components,
+      includeComponentOrdering: true,
+      ...extra,
+    }),
+  });
+  const text = await response.text();
+  return { status: response.status, text };
 }
 
 export const onRequest = async (context: { request: Request }): Promise<Response> => {
@@ -14,65 +39,58 @@ export const onRequest = async (context: { request: Request }): Promise<Response
   const id = Number(url.searchParams.get("ids")?.split(",")[0] ?? "156");
   const out: Record<string, unknown> = { id };
 
-  // 1. Cookie de visitante da home + profile-platform com esse cookie.
-  try {
-    const home = await fetch("https://www.roblox.com/", {
-      headers: { "user-agent": UA, accept: "text/html" },
-      redirect: "follow",
-    });
-    const cookie = cookieFrom(home);
-    out.cookieNames = cookie.split("; ").map((part) => part.split("=")[0]);
-    out.homeStatus = home.status;
+  const fullComponents = [
+    { component: "UserProfileHeader" },
+    { component: "Actions", supportedActions: ACTIONS },
+    { component: "About" },
+    { component: "CurrentlyWearing" },
+    { component: "ContentPosts" },
+    { component: "Friends" },
+    { component: "Collections" },
+    { component: "Communities" },
+    { component: "FavoriteExperiences" },
+    { component: "RobloxBadges" },
+    { component: "PlayerBadges" },
+    { component: "Statistics" },
+    { component: "Experiences" },
+    { component: "Store" },
+  ];
 
-    const profile = await fetch("https://apis.roblox.com/profile-platform-api/v1/profiles/get", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "user-agent": UA,
-        origin: "https://www.roblox.com",
-        referer: `https://www.roblox.com/users/${id}/profile`,
-        ...(cookie ? { cookie } : {}),
-      },
-      body: JSON.stringify({
-        profileId: String(id),
-        profileType: "User",
-        components: [
-          { component: "UserProfileHeader" },
-          { component: "About" },
-          { component: "Statistics" },
-        ],
-        includeComponentOrdering: true,
-      }),
-    });
-    const data = (await profile.json()) as Record<string, unknown>;
-    const components = (data.components ?? {}) as Record<string, unknown>;
-    out.profileWithCookie = {
-      status: profile.status,
-      keys: Object.keys(components),
-      about: components.About ?? null,
-      statistics: components.Statistics ?? null,
-    };
-  } catch (error) {
-    out.cookieError = String(error);
-  }
+  const tests: Array<[string, unknown[], Record<string, unknown>?]> = [
+    ["full", fullComponents],
+    ["aboutWithActions", [
+      { component: "UserProfileHeader" },
+      { component: "Actions", supportedActions: ACTIONS },
+      { component: "About" },
+      { component: "Statistics" },
+    ]],
+    ["strings", ["UserProfileHeader", "About", "Statistics"]],
+    ["aboutOnlyRequired", [{ component: "About", required: true }]],
+    ["numberId", [{ component: "UserProfileHeader" }, { component: "About" }], { profileId: id }],
+  ];
 
-  // 2. Limite real do GET individual: 35 chamadas em sequência.
-  const statuses: Record<string, number> = {};
-  let first429 = -1;
-  const started = Date.now();
-  for (let index = 0; index < 35; index += 1) {
+  for (const [label, components, extra] of tests) {
     try {
-      const response = await fetch(`https://users.roblox.com/v1/users/${1000000000 + index}`, {
-        headers: { "user-agent": UA, accept: "application/json" },
-      });
-      statuses[response.status] = (statuses[response.status] ?? 0) + 1;
-      if (response.status === 429 && first429 < 0) first429 = index;
-    } catch {
-      statuses.error = (statuses.error ?? 0) + 1;
+      const result = await getProfile(id, components, extra);
+      let parsed: Record<string, unknown> = {};
+      try {
+        parsed = JSON.parse(result.text) as Record<string, unknown>;
+      } catch {
+        parsed = { raw: result.text.slice(0, 500) };
+      }
+      const comps = (parsed.components ?? {}) as Record<string, unknown>;
+      out[label] = {
+        status: result.status,
+        keys: Object.keys(comps),
+        ordering: parsed.componentOrdering ?? null,
+        about: comps.About ?? null,
+        statistics: comps.Statistics ?? null,
+        error: result.status >= 400 ? result.text.slice(0, 500) : undefined,
+      };
+    } catch (error) {
+      out[label] = { error: String(error) };
     }
-    await new Promise((resolve) => setTimeout(resolve, 150));
   }
-  out.getLoop = { statuses, first429, ms: Date.now() - started };
 
   return new Response(JSON.stringify(out), {
     headers: { "content-type": "application/json", "cache-control": "no-store" },
