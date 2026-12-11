@@ -486,7 +486,9 @@ export function IdFinderApp() {
    */
   const loadBios = useCallback(
     async (ids: number[], token: number) => {
-      const unique = [...new Set(ids)];
+      // O Roblox não expõe mais bios; tentar só as duas primeiras evita uma
+      // cascata de chamadas inúteis no lote de 50.
+      const unique = [...new Set(ids)].slice(0, BIO_CHUNK_SIZE);
       for (let index = 0; index < unique.length; index += BIO_CHUNK_SIZE) {
         if (token !== searchSeq.current) return;
         const chunk = unique.slice(index, index + BIO_CHUNK_SIZE);
