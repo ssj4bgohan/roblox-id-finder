@@ -15,19 +15,18 @@ import {
   ChevronDownIcon,
   CircleSlashIcon,
   CopyIcon,
+  DiscordIcon,
   DownloadIcon,
   FilterIcon,
   FlaskIcon,
   HistoryIcon,
   InfoIcon,
   LayersIcon,
-  MoonIcon,
   RefreshIcon,
   SearchIcon,
   ShieldIcon,
   SparkleIcon,
   StarIcon,
-  SunIcon,
   TrashIcon,
   UsersIcon,
   XIcon,
@@ -53,10 +52,8 @@ import type {
 } from "@/lib/types";
 
 type TabId = "results" | "favorites" | "history";
-type Theme = "dark" | "light";
 
 const KEYS = {
-  theme: "ridf:theme",
   favorites: "ridf:favorites:v2",
   history: "ridf:history:v2",
   draft: "ridf:draft",
@@ -98,7 +95,6 @@ export function IdFinderApp() {
   const [favorites, setFavorites] = useState<FavoriteUser[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const [theme, setTheme] = useState<Theme>("dark");
   const [exportOpen, setExportOpen] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -128,9 +124,6 @@ export function IdFinderApp() {
   /* Persistência                                                      */
   /* ---------------------------------------------------------------- */
   useEffect(() => {
-    const storedTheme = document.documentElement.dataset.theme;
-    if (storedTheme === "light" || storedTheme === "dark") setTheme(storedTheme);
-
     setFavorites(readStorage<FavoriteUser>(KEYS.favorites).filter(isFavorite));
     setHistory(readStorage<HistoryEntry>(KEYS.history).filter(isHistory).slice(0, 24));
 
@@ -356,18 +349,8 @@ export function IdFinderApp() {
   }, [pushToast]);
 
   /* ---------------------------------------------------------------- */
-  /* Tema, atalhos e menu                                              */
+  /* Atalhos e menu                                                    */
   /* ---------------------------------------------------------------- */
-  const toggleTheme = useCallback(() => {
-    const next: Theme = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    document.documentElement.dataset.theme = next;
-    try {
-      localStorage.setItem(KEYS.theme, next);
-    } catch {
-      /* ignora */
-    }
-  }, [theme]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -508,14 +491,12 @@ export function IdFinderApp() {
       </div>
 
       <header className="site-header">
-        <a className="brand" href="#top" aria-label="Roblox ID Finder — início">
+        <a className="brand" href="#top" aria-label="Idora — início">
           <span className="brand-mark" aria-hidden="true">
             <SparkleIcon size={19} />
           </span>
-          <span className="brand-word">
-            ID<span>Finder</span>
-          </span>
-          <span className="brand-chip">para Roblox</span>
+          <span className="brand-word">Idora</span>
+          <span className="brand-chip">Roblox ID Finder</span>
         </a>
 
         <div className="header-actions">
@@ -527,23 +508,6 @@ export function IdFinderApp() {
           >
             <InfoIcon size={15} />
             <span>Como funciona</span>
-          </button>
-
-          <button
-            type="button"
-            className="icon-button theme-toggle"
-            onClick={toggleTheme}
-            aria-label={theme === "dark" ? "Mudar para tema claro" : "Mudar para tema escuro"}
-            title={theme === "dark" ? "Tema claro" : "Tema escuro"}
-          >
-            <span className="theme-glyph" aria-hidden="true">
-              <span className="glyph is-when-dark">
-                <SunIcon size={17} />
-              </span>
-              <span className="glyph is-when-light">
-                <MoonIcon size={17} />
-              </span>
-            </span>
           </button>
         </div>
       </header>
@@ -986,15 +950,21 @@ export function IdFinderApp() {
             <SparkleIcon size={15} />
           </span>
           <div>
-            <strong>IDFinder</strong>
-            <p>Feito por gohan</p>
+            <strong>Idora</strong>
+            <p>Encontre qualquer ID do Roblox.</p>
           </div>
         </div>
 
-        <p className="footer-disclaimer">
-          Não afiliado à Roblox Corporation. Todos os avatares e nomes pertencem aos
-          seus respectivos donos.
-        </p>
+        <a
+          className="footer-credit"
+          href="https://discord.com/users/1464742508402839774"
+          target="_blank"
+          rel="noreferrer noopener"
+          title="Falar com Gohan no Discord"
+        >
+          <DiscordIcon size={16} />
+          Feito por <strong>Gohan</strong>
+        </a>
       </footer>
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
